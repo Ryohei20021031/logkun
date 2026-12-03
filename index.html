@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ログくん｜つけるほど育つジョブログ</title>
+<meta name="description" content="毎日の仕事の記録を15秒で。つけるほどマスコットのログくんが育つ、続けるためのジョブログアプリ。データは端末の中だけに保存されます。">
+<meta name="theme-color" content="#fdf7ee">
+<meta name="color-scheme" content="light">
+<meta name="format-detection" content="telephone=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ログくん">
+<meta name="application-name" content="ログくん">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ログくん｜つけるほど育つジョブログ">
+<meta property="og:description" content="毎日の仕事の記録を15秒で。つけるほどログくんが育ちます。">
+<meta property="og:image" content="https://ryohei20021031.github.io/logkun/icons/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<noscript><p style="padding:20px;text-align:center;">ログくんを使うには JavaScript を有効にしてください。</p></noscript>
+<div class="demo-bar" id="demoBar">デモ表示中（保存されません）<button type="button" id="exitDemo">自分の記録に戻る</button></div>
+<div class="app">
+  <div class="top"><h1>🌱 ログくん</h1><span class="savepill local" id="savePill">準備中…</span></div>
+  <div class="hud">
+    <div class="h fire"><span>🔥 連続</span><b id="hudStreak">0</b></div>
+    <div class="h"><span>今週</span><b id="hudWeek">0/5</b></div>
+    <div class="h"><span>記録した日</span><b id="hudDays">0</b></div>
+    <div class="h"><span>すがた</span><b id="hudStage" style="font-size:13.5px;">たね</b></div>
+  </div>
+
+  <!-- HOME -->
+  <section class="tabpane on" id="tab-home">
+    <div class="card install hide" id="installCard">
+      <button class="close-x" type="button" id="installDismiss" aria-label="閉じる">×</button>
+      <h2>📲 ホーム画面に追加しよう</h2>
+      <p class="d" id="installText">アプリのように1タップで開けて、記録も消えにくくなります。</p>
+      <button class="big" type="button" id="installBtn">ホーム画面に追加する</button>
+      <ol class="ios-steps hide" id="iosSteps">
+        <li>画面下（iPadは上）の <b>共有ボタン</b> <span class="ico">⬆︎</span> をタップ</li>
+        <li><b>「ホーム画面に追加」</b>を選ぶ</li>
+        <li>右上の<b>「追加」</b>をタップ</li>
+      </ol>
+    </div>
+    <div class="card nudge hide" id="backupNudge">
+      <b>💾 しばらくバックアップしていません</b>
+      <p class="d" style="margin:4px 0 8px;">記録はこの端末の中だけにあります。機種変更や故障に備えて、ときどき書き出しておきましょう。</p>
+      <div class="rowbtn"><button class="mini" type="button" id="nudgeGo">バックアップする</button><button class="mini" type="button" id="nudgeLater">あとで</button></div>
+    </div>
+    <div class="card" style="padding-top:12px;">
+      <div class="stage">
+        <div class="bubble" id="bubble" aria-live="polite">こんにちは！</div>
+        <div class="mascot-wrap" id="mascotWrap"></div>
+        <div class="stname" id="stName">たね</div>
+        <div class="gbar"><i id="gbar" style="width:0%"></i></div>
+        <div class="gnote" id="gnote"></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="ring-wrap">
+        <div class="ring">
+          <svg width="100" height="100" viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="42" fill="none" stroke="#f0eae0" stroke-width="12"/>
+            <circle id="ringArc" cx="50" cy="50" r="42" fill="none" stroke="#4a9d7f" stroke-width="12" stroke-linecap="round" stroke-dasharray="263.9" stroke-dashoffset="263.9" style="transition:stroke-dashoffset .6s ease;"/>
+          </svg>
+          <div class="val"><b id="ringH">0</b><span id="ringC">0件</span></div>
+        </div>
+        <div class="ring-info"><b id="ringTitle">今日の積み上げ</b><p id="ringNote"></p><button type="button" class="linkbtn hide" id="backToday">今日に戻る</button></div>
+      </div>
+      <div style="height:14px;"></div>
+      <button class="big" type="button" id="openSheet">✏️ 今すぐ記録する</button>
+      <div style="height:8px;"></div>
+      <button class="big timer" type="button" id="timerBtn">▶ 計測を開始</button>
+      <p class="d" id="timerLabel" style="text-align:center;margin:8px 0 0;"></p>
+      <button type="button" class="linkbtn hide" id="timerCancel" style="display:block;margin:4px auto 0;">計測を取り消す</button>
+    </div>
+    <div class="card">
+      <h2 id="dayTitle">今日の記録</h2>
+      <ul class="list" id="dayList"></ul>
+    </div>
+  </section>
+
+  <!-- LOG -->
+  <section class="tabpane" id="tab-log">
+    <div class="card">
+      <h2>直近12週の記録</h2>
+      <p class="d">1週が1行。色の濃さはその日の記録時間です。マスをタップすると、その日の記録を見たり追加したりできます。</p>
+      <div id="weeks"></div>
+      <div class="legend"><span>なし</span><i style="background:#f5f1ea;"></i><i style="background:#dff0e8;"></i><i style="background:#b6ddc9;"></i><i style="background:#79c2a2;"></i><i style="background:#4a9d7f;"></i><span>6h以上</span><i style="background:repeating-linear-gradient(45deg,#ece6dc,#ece6dc 3px,#f7f3ec 3px,#f7f3ec 6px);margin-left:6px;"></i><span>休み</span></div>
+    </div>
+    <div class="card">
+      <h2>積み上がった記録</h2>
+      <div class="stats" id="stats"></div>
+      <span class="lbl">バッジ（すべて「続けたこと」に対するもの）</span>
+      <div class="badges" id="badges"></div>
+      <span class="lbl">今月の内訳</span>
+      <div class="ratio" id="ratio"></div>
+      <p class="d" id="ratioNote" style="margin-top:6px;"></p>
+      <div class="note">この内訳は、どちらが良い・悪いを示すものではありません。作業系の業務はチームを回すうえで欠かせず、減らすことが目的ではありません。自分の時間の使い方を知るための参考です。</div>
+    </div>
+  </section>
+
+  <!-- ZUKAN -->
+  <section class="tabpane" id="tab-zukan">
+    <div class="card">
+      <h2>ログくん ずかん</h2>
+      <p class="d">ログくんは「記録した日数」で育ちます。時間の長さではなく、続けたことが育ちの栄養です。土日と休みにした日は、連続が途切れません。</p>
+      <div class="zukan" id="zukan"></div>
+    </div>
+  </section>
+
+  <!-- TEAM -->
+  <section class="tabpane" id="tab-team">
+    <div class="card">
+      <h2>仲間に報告する</h2>
+      <p class="d">つけたことを報告すると続きやすくなります。コピーして、LINEやTeamsにそのまま貼れます。</p>
+      <textarea id="reportBox" rows="7" readonly aria-label="報告文"></textarea>
+      <div style="height:10px;"></div>
+      <div class="rowbtn">
+        <button class="big" type="button" id="reportCopy" style="flex:1;">📋 コピー</button>
+        <button class="big alt hide" type="button" id="reportShare" style="flex:1;">📤 送る</button>
+      </div>
+      <div class="note">報告文には作／創の割合を入れていません。仲間どうしで内訳を比べる形にならないようにしています。</div>
+    </div>
+    <div class="card">
+      <h2>チームの合言葉</h2>
+      <p class="d">自分たちで決めた合言葉を、ログくんがときどき言ってくれます。</p>
+      <input type="text" id="mottoInput" placeholder="例：まず1件、それでいい" maxlength="40" enterkeyhint="done">
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="tabpane" id="tab-more">
+    <div class="card">
+      <h2>あなたの設定</h2>
+      <label class="lbl" for="nameInput">なまえ（書き出しの登録者名）</label>
+      <input type="text" id="nameInput" placeholder="例：山田 花子" maxlength="30" autocomplete="name" enterkeyhint="done">
+      <label class="lbl" for="goalInput">1日の目標時間（h）</label>
+      <input type="number" id="goalInput" min="1" max="16" step="0.5" inputmode="decimal" enterkeyhint="done">
+    </div>
+    <div class="card">
+      <h2>保存について</h2>
+      <p class="d" id="saveDetail"></p>
+      <p class="d" id="lastBackup" style="margin-top:-4px;"></p>
+    </div>
+    <div class="card">
+      <h2>集計ツールへ渡す</h2>
+      <p class="d">日付／登録者名／案件名／社内・クライアント／本属・兼務／業務区分／作・創／時間／作業内容 の形で出力します。時間は丸めずに出します。</p>
+      <select id="exportMonth" aria-label="書き出す月"></select>
+      <div style="height:10px;"></div>
+      <div class="rowbtn">
+        <button class="mini" type="button" id="csvBtn">CSVを保存</button>
+        <button class="mini" type="button" id="copyBtn">表計算用にコピー</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>バックアップ・引っ越し</h2>
+      <p class="d">すべての記録を1つのファイルにまとめます。機種変更のときは、新しいスマホで「ファイルから読み込む」を選んでください。</p>
+      <div class="rowbtn">
+        <button class="mini" type="button" id="bkSave">ファイルで保存</button>
+        <button class="mini" type="button" id="bkCopy">文字でコピー</button>
+      </div>
+      <div style="height:8px;"></div>
+      <div class="rowbtn">
+        <button class="mini" type="button" id="bkImportBtn">ファイルから読み込む</button>
+        <button class="mini" type="button" id="bkPasteBtn">貼り付けて読み込む</button>
+      </div>
+      <input type="file" id="bkFile" accept=".json,application/json,text/plain" class="hide">
+      <div id="pasteBox" class="hide" style="margin-top:8px;">
+        <textarea id="pasteArea" rows="4" class="out" placeholder="バックアップの文字列を貼り付け" aria-label="バックアップの文字列"></textarea>
+        <div style="height:6px;"></div>
+        <button class="mini" type="button" id="pasteDo" style="width:100%;">この内容で読み込む</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>デモを見る</h2>
+      <p class="d">記録29日分のサンプルで、成長を試せます。あと1日記録すると、ログくんが次のすがたに育ちます。あなたの記録には影響しません。</p>
+      <button class="mini" type="button" id="demoBtn" style="width:100%;">デモ表示にする</button>
+    </div>
+    <div class="card">
+      <h2>このアプリについて</h2>
+      <p class="d">記録はすべて、お使いの端末のブラウザの中だけに保存されます。サーバーへの送信や、アクセス解析・広告はありません。オフラインでも使えます。</p>
+      <p class="d" style="margin:0;">バージョン <span id="appVer"></span></p>
+    </div>
+    <div class="card">
+      <button class="mini danger" type="button" id="resetBtn" style="width:100%;">全データを削除</button>
+    </div>
+  </section>
+</div>
+
+<!-- SHEET -->
+<div class="backdrop" id="backdrop"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" aria-hidden="true">
+  <div class="grip"></div>
+  <button class="close" type="button" id="closeSheet" aria-label="閉じる">×</button>
+  <h3 id="sheetTitle">記録を追加</h3>
+  <div id="dateBlock">
+    <span class="lbl">いつの分？</span>
+    <div class="rowbtn" style="margin-bottom:8px;">
+      <button class="mini" type="button" data-quick="0">今日</button>
+      <button class="mini" type="button" data-quick="-1">前の営業日</button>
+      <button class="mini" type="button" data-quick="-2">2営業日前</button>
+    </div>
+    <input type="date" id="dateInput" aria-label="日付">
+    <div class="offrow" id="offRow"><span id="offText">この日は出勤日です</span><button type="button" id="offBtn">休みにする</button></div>
+  </div>
+  <span class="lbl">何をした？</span>
+  <div class="grp">作（作業系）</div><div class="chips" id="catSaku"></div>
+  <div class="grp">創（価値創出系）</div><div class="chips" id="catSou"></div>
+  <div id="hourBlock">
+    <span class="lbl">どれくらい？</span>
+    <div class="chips" id="hourChips"></div>
+    <div style="height:8px;"></div>
+    <div class="stepper">
+      <button type="button" class="mini" id="hourMinus" aria-label="15分へらす">−15分</button>
+      <input type="number" id="hourInput" min="0.25" max="24" step="0.25" inputmode="decimal" aria-label="時間（h）">
+      <button type="button" class="mini" id="hourPlus" aria-label="15分ふやす">＋15分</button>
+    </div>
+  </div>
+  <label class="lbl" for="projInput">案件名<em>集計に必要</em></label>
+  <div class="chips" id="projChips" style="margin-bottom:7px;"></div>
+  <input type="text" id="projInput" placeholder="例：A社 春キャンペーン／社内 定例" maxlength="40" enterkeyhint="next">
+  <div class="two" style="margin-top:10px;">
+    <div><span class="lbl" style="margin-top:0;">相手</span><div class="seg" id="segClient"><button type="button" data-v="社内">社内</button><button type="button" data-v="クライアント">クライアント</button></div></div>
+    <div><span class="lbl" style="margin-top:0;">所属</span><div class="seg" id="segAssign"><button type="button" data-v="本属">本属</button><button type="button" data-v="兼務">兼務</button></div></div>
+  </div>
+  <label class="lbl" for="memoInput">作業内容（なくてもOK）</label>
+  <input type="text" id="memoInput" placeholder="例：週次レポートの作成" maxlength="80" enterkeyhint="done">
+  <div style="height:16px;"></div>
+  <button class="big" type="button" id="addBtn">この内容で記録する</button>
+  <div style="height:8px;"></div>
+  <button class="mini danger hide" type="button" id="delBtn" style="width:100%;">この記録を削除</button>
+</div>
+
+<!-- MODALS -->
+<div class="modal" id="evoModal" role="dialog" aria-modal="true" aria-labelledby="evoTitle"><div class="mbox">
+  <div class="evo" id="evoStage"></div>
+  <div class="evo-text"><h3 id="evoTitle"></h3><p id="evoDesc"></p></div>
+  <button class="big" type="button" id="evoClose">やったね！</button>
+</div></div>
+<div class="modal" id="viewModal" role="dialog" aria-modal="true" aria-labelledby="viewTitle"><div class="mbox">
+  <div style="width:220px;height:220px;margin:0 auto;" id="viewPic"></div>
+  <h3 id="viewTitle"></h3><p id="viewDesc"></p>
+  <button class="mini" type="button" id="viewClose" style="width:100%;">とじる</button>
+</div></div>
+<div class="modal" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="cfTitle"><div class="mbox">
+  <h3 id="cfTitle">確認</h3><p id="cfText"></p>
+  <div class="rowbtn"><button class="mini" type="button" id="cfNo">やめる</button><button class="mini danger" type="button" id="cfYes">実行する</button></div>
+</div></div>
+
+<nav class="nav" aria-label="メニュー">
+  <button type="button" class="on" data-tab="home"><em aria-hidden="true">🌱</em>ホーム</button>
+  <button type="button" data-tab="log"><em aria-hidden="true">📅</em>きろく</button>
+  <button type="button" data-tab="zukan"><em aria-hidden="true">📖</em>ずかん</button>
+  <button type="button" data-tab="team"><em aria-hidden="true">🙌</em>なかま</button>
+  <button type="button" data-tab="more"><em aria-hidden="true">⚙️</em>せってい</button>
+</nav>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="update hide" id="updateBar">新しいバージョンがあります <button type="button" id="updateBtn">更新する</button></div>
+<div class="confetti" id="confetti" aria-hidden="true"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+/* ログくん Service Worker：アプリ本体をキャッシュしてオフラインでも開けるようにする */
+var VERSION = "logkun-v1.0.0";
+var ASSETS = [
+  "./",
+  "./index.html",
+  "./css/app.css",
+  "./js/app.js",
+  "./manifest.webmanifest",
+  "./icons/favicon.svg",
+  "./icons/favicon-32.png",
+  "./icons/apple-touch-icon.png",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/maskable-512.png"
+];
+
+self.addEventListener("install", function (e) {
+  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(ASSETS); }));
+});
+
+self.addEventListener("activate", function (e) {
+  e.waitUntil(
+    caches.keys().then(function (keys) {
+      return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
+    }).then(function () { return self.clients.claim(); })
+  );
+});
+
+self.addEventListener("message", function (e) { if (e.data === "skipWaiting") self.skipWaiting(); });
+
+self.addEventListener("fetch", function (e) {
+  var req = e.request;
+  if (req.method !== "GET") return;
+  var url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  // ページ本体は index.html のキャッシュを返す（JS/CSS と版をそろえるため。更新は VERSION を上げて配る）
+  if (req.mode === "navigate") {
+    e.respondWith(caches.match("./index.html").then(function (hit) { return hit || fetch(req); }));
+    return;
+  }
+  // それ以外：キャッシュ優先（クエリ違いも同じファイルとして扱う）
+  e.respondWith(
+    caches.match(req, { ignoreSearch: true }).then(function (hit) {
+      return hit || fetch(req).then(function (res) {
+        if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
+        return res;
+      });
+    })
+  );
+});

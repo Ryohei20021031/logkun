@@ -1,0 +1,911 @@
+(function () {
+  "use strict";
+  // ===== 定数 =====
+  var LKEY = "logkun-v3";
+  var OLD_KEYS = ["joblog-habit-v2", "joblog-habit-v1"];
+  var SAKU = ["会議・MTG（情報共有・報告）","会議・MTG（その他）","申請・手続き・事務対応","クライアント対応","業務進行","情報探索・問い合わせ","その他"];
+  var SOU = ["データ集計・分析・考察・思考","資料作成・確認","会議・MTG（問題解決）","会議・MTG（意思決定）","会議・MTG（1オン1・相談）"];
+  var HOURS = [0.25, 0.5, 1, 1.5, 2, 3];
+  var STAGES = [
+    { min: 0,   name: "たね",          desc: "まだ土の中でねむっている。最初の1件で目をさます。" },
+    { min: 1,   name: "めばえ",        desc: "からをやぶって芽が出た。はじめの1日。" },
+    { min: 3,   name: "ふたば",        desc: "葉っぱが2まい。続けるコツをつかみはじめた。" },
+    { min: 7,   name: "わかば",        desc: "えんぴつを持てるようになった。1週間ぶんの記録。" },
+    { min: 15,  name: "つぼみ",        desc: "手が生えて、頭につぼみ。3週間ぶんの習慣。" },
+    { min: 30,  name: "はな",          desc: "つぼみが咲いた。記録が毎日のリズムになった。" },
+    { min: 60,  name: "みのり",        desc: "実がなった。記録がチームの役に立ちはじめる。" },
+    { min: 100, name: "でんせつの大樹", desc: "金色にかがやく大樹。記録が文化になった。" }
+  ];
+  var WD = ["日","月","火","水","木","金","土"];
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ===== 状態 =====
+  function blankProfile() {
+    return { name: "", goal: 6, motto: "", badges: {}, offDays: {}, timer: null,
+      last: { cat: SAKU[0], project: "", client: "社内", assign: "本属" }, projects: [],
+      seenStage: 0, shareCount: 0, lastBackupAt: 0, nudgeAt: 0, installDismissed: 0, updatedAt: 0 };
+  }
+  function blankStore() { return { profile: blankProfile(), months: {} }; }
+  var real = blankStore();
+  var demoStore = null;
+  var demo = false;
+  function S() { return demo ? demoStore : real; }
+  var APP_VERSION = "1.0.0";
+
+  // ===== 日付 =====
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function dstr(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function today() { return dstr(new Date()); }
+  function addDays(d, n) { var x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; }
+  function toDate(s) { var p = s.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function jpDate(s) { var d = toDate(s); return (d.getMonth() + 1) + "月" + d.getDate() + "日（" + WD[d.getDay()] + "）"; }
+  function shortDate(s) { var d = toDate(s); return (d.getMonth() + 1) + "/" + d.getDate(); }
+  function isWeekend(ds) { var w = toDate(ds).getDay(); return w === 0 || w === 6; }
+  function isOff(ds) { return !!S().profile.offDays[ds]; }
+  function isWorkday(ds) { return !isWeekend(ds) && !isOff(ds); }
+  function prevWorkday(ds, n) {
+    var d = toDate(ds), k = 0, guard = 0;
+    while (k < n && guard < 60) { d = addDays(d, -1); guard++; if (isWorkday(dstr(d))) k++; }
+    return dstr(d);
+  }
+  function r1(n) { return Math.round(n * 10) / 10; }
+  function hLab(n) { return String(Math.round(n * 100) / 100); }
+  function isSou(c) { return SOU.indexOf(c) !== -1; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function uid() { return "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  // ===== 記録の参照 =====
+  function allEntries() {
+    var out = [], ms = S().months;
+    Object.keys(ms).forEach(function (k) { (ms[k].entries || []).forEach(function (e) { out.push(e); }); });
+    return out;
+  }
+  function byDate() { var m = {}; allEntries().forEach(function (e) { m[e.date] = (m[e.date] || 0) + e.hours; }); return m; }
+  function dayEntries(ds) { return allEntries().filter(function (e) { return e.date === ds; }); }
+  function dayHours(ds) { return dayEntries(ds).reduce(function (a, e) { return a + e.hours; }, 0); }
+  function recordDays() { var t = today(); return Object.keys(byDate()).filter(function (d) { return d <= t; }).length; }
+  function stageIndex(days) { var i = 0; STAGES.forEach(function (s, k) { if (days >= s.min) i = k; }); return i; }
+
+  // 連続：営業日（平日かつ休みでない日）で数える。土日・休みの日は途切れない
+  function streak() {
+    var m = byDate(), d = new Date(), n = 0, guard = 0;
+    var t = dstr(d);
+    if (isWorkday(t) && !m[t]) d = addDays(d, -1);   // 今日はまだつけていなくてもOK
+    while (guard < 800) {
+      var ds = dstr(d); guard++;
+      if (isWorkday(ds)) { if (m[ds]) n++; else break; }
+      d = addDays(d, -1);
+    }
+    return n;
+  }
+  function longestStreak() {
+    var m = byDate(), keys = Object.keys(m).sort();
+    if (!keys.length) return 0;
+    var d = toDate(keys[0]), end = new Date(), best = 0, cur = 0;
+    while (d <= end) {
+      var ds = dstr(d);
+      if (isWorkday(ds)) { if (m[ds]) { cur++; if (cur > best) best = cur; } else if (ds !== today()) cur = 0; }
+      d = addDays(d, 1);
+    }
+    return best;
+  }
+  function weekStart(d) { var x = new Date(d.getTime()), wd = x.getDay(); x.setDate(x.getDate() - (wd === 0 ? 6 : wd - 1)); x.setHours(0, 0, 0, 0); return x; }
+  function weekCount(start) {
+    var m = byDate(), got = 0, need = 0;
+    for (var i = 0; i < 5; i++) { var ds = dstr(addDays(start, i)); if (isOff(ds)) continue; need++; if (m[ds]) got++; }
+    return { got: got, need: need };
+  }
+  function perfectWeeks() {
+    var n = 0, ws = weekStart(new Date()), t = today();
+    for (var w = 0; w <= 30; w++) {
+      var st = addDays(ws, -7 * w), c = weekCount(st), fri = dstr(addDays(st, 4));
+      if (fri < t && c.need > 0 && c.got === c.need) n++;
+    }
+    return n;
+  }
+
+  // ===== 保存（端末） =====
+  function saveLocal() {
+    if (demo) return;
+    try { localStorage.setItem(LKEY, JSON.stringify(real)); storeState.ok = true; storeState.at = Date.now(); }
+    catch (e) { if (storeState.ok) toast("⚠ 端末に保存できませんでした。バックアップを書き出してください"); storeState.ok = false; }
+  }
+  function loadLocal() {
+    var raw = null;
+    try { raw = localStorage.getItem(LKEY); } catch (e) {}
+    if (raw) {
+      try { var o = JSON.parse(raw); if (o && o.profile && o.months) { real = normalize(o); return; } } catch (e) {}
+    }
+    // 旧版（v1/v2）からの引き継ぎ
+    for (var i = 0; i < OLD_KEYS.length; i++) {
+      try { raw = localStorage.getItem(OLD_KEYS[i]); } catch (e) { raw = null; }
+      if (!raw) continue;
+      try {
+        var old = JSON.parse(raw), st = blankStore();
+        st.profile.name = old.name || ""; st.profile.goal = old.goal || 6; st.profile.motto = old.motto || "";
+        (old.entries || []).forEach(function (e) {
+          if (!e || !e.date) return;
+          putEntry(st, { id: e.id || uid(), date: e.date, cat: e.category || SAKU[0], hours: +e.hours || 0.25, project: "", client: "社内", assign: "本属", memo: e.memo || "", backfill: !!e.backfill, createdAt: e.createdAt || Date.now(), updatedAt: Date.now() });
+        });
+        st.profile.updatedAt = Date.now();
+        real = st;
+        saveLocal();
+        return;
+      } catch (e) {}
+    }
+  }
+  function normalize(o) {
+    var st = blankStore();
+    var p = o.profile || {};
+    Object.keys(st.profile).forEach(function (k) { if (p[k] !== undefined) st.profile[k] = p[k]; });
+    st.profile.badges = p.badges || {}; st.profile.offDays = p.offDays || {};
+    st.profile.last = Object.assign(blankProfile().last, p.last || {});
+    st.profile.projects = Array.isArray(p.projects) ? p.projects.slice(0, 8) : [];
+    Object.keys(o.months || {}).forEach(function (k) {
+      var m = o.months[k];
+      if (!/^\d{4}-\d{2}$/.test(k) || !m) return;
+      st.months[k] = { entries: (m.entries || []).filter(function (e) { return e && e.date && e.hours > 0; }), updatedAt: m.updatedAt || 0 };
+    });
+    return st;
+  }
+  function putEntry(st, e) {
+    var k = e.date.slice(0, 7);
+    if (!st.months[k]) st.months[k] = { entries: [], updatedAt: 0 };
+    st.months[k].entries.push(e);
+    st.months[k].updatedAt = Date.now();
+    return k;
+  }
+  function touchMonth(k) { var m = S().months[k]; if (m) m.updatedAt = Date.now(); }
+  function touchProfile() { S().profile.updatedAt = Date.now(); }
+  function commit() { saveLocal(); renderSave(); }
+
+  // ===== 保存の状態表示 =====
+  var storeState = { ok: true, persisted: false, at: 0 };
+  function requestPersist() {
+    try {
+      if (navigator.storage && navigator.storage.persisted) {
+        navigator.storage.persisted().then(function (p) {
+          if (p) { storeState.persisted = true; renderSave(); return; }
+          if (navigator.storage.persist) navigator.storage.persist().then(function (g) { storeState.persisted = !!g; renderSave(); }, function () {});
+        }, function () {});
+      }
+    } catch (e) {}
+  }
+  function isStandalone() { return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true; }
+  function isIOS() { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+  function renderSave() {
+    var pill = $("savePill"), det = $("saveDetail");
+    if (demo) { pill.className = "savepill local"; pill.textContent = "デモ（保存しない）"; det.textContent = "デモ表示中は保存しません。"; return; }
+    if (!storeState.ok) { pill.className = "savepill err"; pill.textContent = "⚠ 保存できません"; }
+    else { pill.className = "savepill"; pill.textContent = "📱 端末に保存済み"; }
+    var t = storeState.at ? new Date(storeState.at) : null;
+    var msg = !storeState.ok
+      ? "この端末に保存できませんでした。プライベートブラウズ（シークレットモード）では保存できないことがあります。通常のモードで開くか、バックアップを書き出してください。"
+      : "記録は、この端末のブラウザの中だけに保存されます（外部には送信しません）。" + (t ? "（最終保存 " + pad(t.getHours()) + ":" + pad(t.getMinutes()) + "）" : "");
+    if (storeState.ok) {
+      if (isIOS() && !isStandalone()) msg += "\niPhone／iPadのSafariでは、しばらく開かないとデータが消されることがあります。ホーム画面に追加して使うと安心です。";
+      else if (storeState.persisted) msg += "\nこの端末では、ブラウザが記録を消さないよう保護されています。";
+      msg += "\n機種変更や別の端末で使うときは、下の「バックアップ・引っ越し」を使ってください。";
+    }
+    det.textContent = msg; det.style.whiteSpace = "pre-line";
+    var lb = S().profile.lastBackupAt;
+    $("lastBackup").textContent = lb ? "最後のバックアップ：" + jpDate(dstr(new Date(lb))) : "まだバックアップしていません。";
+  }
+
+  // ===== マスコット（成長8段階） =====
+  function face(cx, cy, s, mood) {
+    var o = "";
+    var closed = mood === "sleepy";
+    if (closed) {
+      o += '<path d="M' + (cx - 19 * s) + ' ' + cy + ' q' + 7 * s + ' ' + 6 * s + ' ' + 14 * s + ' 0" stroke="#33302c" stroke-width="' + 3 * s + '" fill="none" stroke-linecap="round"/>';
+      o += '<path d="M' + (cx + 5 * s) + ' ' + cy + ' q' + 7 * s + ' ' + 6 * s + ' ' + 14 * s + ' 0" stroke="#33302c" stroke-width="' + 3 * s + '" fill="none" stroke-linecap="round"/>';
+    } else {
+      o += '<circle cx="' + (cx - 12 * s) + '" cy="' + cy + '" r="' + 6.5 * s + '" fill="#33302c"/><circle cx="' + (cx + 12 * s) + '" cy="' + cy + '" r="' + 6.5 * s + '" fill="#33302c"/>';
+      o += '<circle cx="' + (cx - 10 * s) + '" cy="' + (cy - 2.5 * s) + '" r="' + 2.3 * s + '" fill="#fff"/><circle cx="' + (cx + 14 * s) + '" cy="' + (cy - 2.5 * s) + '" r="' + 2.3 * s + '" fill="#fff"/>';
+    }
+    o += '<ellipse cx="' + (cx - 22 * s) + '" cy="' + (cy + 11 * s) + '" rx="' + 7 * s + '" ry="' + 4.5 * s + '" fill="#f4a9a0" opacity=".75"/><ellipse cx="' + (cx + 22 * s) + '" cy="' + (cy + 11 * s) + '" rx="' + 7 * s + '" ry="' + 4.5 * s + '" fill="#f4a9a0" opacity=".75"/>';
+    if (mood === "happy") o += '<path d="M' + (cx - 9 * s) + ' ' + (cy + 15 * s) + ' q' + 9 * s + ' ' + 15 * s + ' ' + 18 * s + ' 0 z" fill="#33302c"/>';
+    else o += '<path d="M' + (cx - 7 * s) + ' ' + (cy + 17 * s) + ' q' + 7 * s + ' ' + 7 * s + ' ' + 14 * s + ' 0" stroke="#33302c" stroke-width="' + 3.2 * s + '" fill="none" stroke-linecap="round"/>';
+    return o;
+  }
+  function leaf(x, y, rx, ry, rot, col) { return '<ellipse cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry + '" fill="' + (col || "#6dbd98") + '" transform="rotate(' + rot + ' ' + x + ' ' + y + ')"/>'; }
+  function body(cx, cy, r, col, shade) {
+    return '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + r + '" ry="' + r * 1.04 + '" fill="' + shade + '"/>' +
+      '<ellipse cx="' + (cx - r * 0.1) + '" cy="' + (cy - r * 0.02) + '" rx="' + r * 0.9 + '" ry="' + r * 1.01 + '" fill="' + col + '"/>' +
+      '<ellipse cx="' + (cx - r * 0.42) + '" cy="' + (cy - r * 0.5) + '" rx="' + r * 0.22 + '" ry="' + r * 0.13 + '" fill="#fff" opacity=".45" transform="rotate(-30 ' + (cx - r * 0.42) + ' ' + (cy - r * 0.5) + ')"/>';
+  }
+  function arms(cx, cy, r, col) {
+    return '<ellipse cx="' + (cx - r - 3) + '" cy="' + (cy + 10) + '" rx="9" ry="15" fill="' + col + '" transform="rotate(25 ' + (cx - r - 3) + ' ' + (cy + 10) + ')"/>' +
+      '<ellipse cx="' + (cx + r + 3) + '" cy="' + (cy + 10) + '" rx="9" ry="15" fill="' + col + '" transform="rotate(-25 ' + (cx + r + 3) + ' ' + (cy + 10) + ')"/>';
+  }
+  function pencil(x, y) { return '<g transform="rotate(18 ' + x + ' ' + y + ')"><rect x="' + (x - 5) + '" y="' + (y - 18) + '" width="10" height="36" rx="3" fill="#f0b45f"/><rect x="' + (x - 5) + '" y="' + (y - 18) + '" width="10" height="7" rx="2" fill="#f2a0a0"/><path d="M' + (x - 5) + ' ' + (y + 18) + 'l5 11 5-11z" fill="#e8c9a0"/><path d="M' + (x - 1.6) + ' ' + (y + 25) + 'l1.6 4 1.6-4z" fill="#33302c"/></g>'; }
+  function sparkle(x, y, s, col) { return '<path d="M' + x + ' ' + (y - 9 * s) + 'l' + 2.6 * s + ' ' + 6.4 * s + ' ' + 6.4 * s + ' ' + 2.6 * s + '-' + 6.4 * s + ' ' + 2.6 * s + '-' + 2.6 * s + ' ' + 6.4 * s + '-' + 2.6 * s + '-' + 6.4 * s + '-' + 6.4 * s + '-' + 2.6 * s + ' ' + 6.4 * s + '-' + 2.6 * s + 'z" fill="' + (col || "#f2c14e") + '"/>'; }
+  function mascotSVG(stage, mood) {
+    mood = mood || "idle";
+    var o = '<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ログくん（' + STAGES[stage].name + '）">';
+    if (stage === 7) {
+      o += '<circle cx="100" cy="100" r="94" fill="#fff6d6"/><circle cx="100" cy="100" r="80" fill="#ffefb8" opacity=".7"/>';
+      for (var a = 0; a < 12; a++) o += '<rect x="98" y="4" width="4" height="22" rx="2" fill="#f6d36b" opacity=".6" transform="rotate(' + a * 30 + ' 100 100)"/>';
+    }
+    if (stage <= 1) {
+      o += '<ellipse cx="100" cy="176" rx="74" ry="16" fill="#c9a27a"/><ellipse cx="100" cy="172" rx="66" ry="10" fill="#d8b68f"/>';
+      var cy0 = stage === 0 ? 146 : 138;
+      if (stage === 1) {
+        o += '<path d="M100 ' + (cy0 - 34) + ' q-2 -18 4 -30" stroke="#5aa887" stroke-width="5" fill="none" stroke-linecap="round"/>' + leaf(114, cy0 - 64, 13, 6.5, -25, "#7ec9a6");
+      }
+      o += '<ellipse cx="100" cy="' + cy0 + '" rx="32" ry="36" fill="#b98352"/><path d="M118 ' + (cy0 - 30) + ' a32 36 0 0 1 0 64 a26 34 0 0 0 0 -64z" fill="#9c6b3f" opacity=".6"/>';
+      o += '<ellipse cx="88" cy="' + (cy0 - 18) + '" rx="7" ry="4" fill="#fff" opacity=".35" transform="rotate(-30 88 ' + (cy0 - 18) + ')"/>';
+      if (stage === 1) o += '<path d="M86 ' + (cy0 - 32) + ' l6 7 5 -6 6 7 5 -6" stroke="#7a522c" stroke-width="2.5" fill="none" stroke-linejoin="round"/>';
+      o += face(100, cy0 + 2, 0.72, stage === 0 ? "sleepy" : mood);
+      if (stage === 0) o += '<text x="130" y="' + (cy0 - 30) + '" font-size="16" font-weight="800" fill="#9c8a74">z</text><text x="142" y="' + (cy0 - 44) + '" font-size="12" font-weight="800" fill="#b8a891">z</text>';
+      o += "</svg>"; return o;
+    }
+    // 2以上：緑の体
+    var cx = 100, cy, r, col, sh;
+    if (stage === 2) { cy = 138; r = 38; col = "#8fd3b0"; sh = "#77c49e"; }
+    else if (stage === 3) { cy = 124; r = 46; col = "#7ec9a6"; sh = "#6dbd98"; }
+    else if (stage <= 5) { cy = 122; r = 48; col = "#7ec9a6"; sh = "#66b892"; }
+    else { cy = 124; r = 50; col = stage === 7 ? "#78c9a0" : "#6fc198"; sh = "#58ad85"; }
+    o += '<ellipse cx="100" cy="188" rx="' + (r * 0.9) + '" ry="7" fill="#e9e0d2"/>';
+    // 頭の上
+    if (stage === 2) {
+      o += '<path d="M100 ' + (cy - r + 2) + ' v-12" stroke="#5aa887" stroke-width="5" stroke-linecap="round"/>';
+      o += leaf(87, cy - r - 14, 15, 8, -28, "#7ec9a6") + leaf(113, cy - r - 14, 15, 8, 28, "#6dbd98");
+    } else if (stage === 3) {
+      o += '<path d="M100 ' + (cy - r + 2) + ' v-14" stroke="#5aa887" stroke-width="5" stroke-linecap="round"/>';
+      o += leaf(84, cy - r - 12, 16, 8, -30) + leaf(116, cy - r - 12, 16, 8, 30) + leaf(93, cy - r - 24, 13, 7, -60, "#7ec9a6") + leaf(107, cy - r - 24, 13, 7, 60, "#7ec9a6");
+    } else if (stage === 4) {
+      o += '<path d="M100 ' + (cy - r + 2) + ' v-34" stroke="#5aa887" stroke-width="5" stroke-linecap="round"/>';
+      o += leaf(82, cy - r - 8, 16, 8, -25) + leaf(118, cy - r - 8, 16, 8, 25);
+      o += '<path d="M100 ' + (cy - r - 58) + ' c-12 10 -12 22 0 28 c12 -6 12 -18 0 -28z" fill="#f4a3b5"/><path d="M100 ' + (cy - r - 58) + ' c5 8 5 18 0 28" stroke="#e98aa1" stroke-width="2" fill="none"/>';
+      o += leaf(92, cy - r - 30, 8, 4, 35, "#5aa887") + leaf(108, cy - r - 30, 8, 4, -35, "#5aa887");
+    } else if (stage === 5) {
+      o += '<path d="M100 ' + (cy - r + 2) + ' v-30" stroke="#5aa887" stroke-width="5" stroke-linecap="round"/>';
+      o += leaf(80, cy - r - 6, 17, 8, -25) + leaf(120, cy - r - 6, 17, 8, 25);
+      var fy = cy - r - 42;
+      for (var p = 0; p < 6; p++) { var ang = p * 60 * Math.PI / 180; o += '<ellipse cx="' + (100 + Math.cos(ang) * 14) + '" cy="' + (fy + Math.sin(ang) * 14) + '" rx="11" ry="8" fill="' + (p % 2 ? "#ffb3c7" : "#ff9fb8") + '" transform="rotate(' + p * 60 + ' ' + (100 + Math.cos(ang) * 14) + ' ' + (fy + Math.sin(ang) * 14) + ')"/>'; }
+      o += '<circle cx="100" cy="' + fy + '" r="9" fill="#ffd75e"/><circle cx="97" cy="' + (fy - 3) + '" r="2.5" fill="#fff3b0"/>';
+    } else {
+      // 6・7：葉の冠（キャノピー）
+      var ccy = cy - r - 8;
+      var blobs = [[100, ccy - 26, 30], [72, ccy - 10, 24], [128, ccy - 10, 24], [58, ccy + 12, 18], [142, ccy + 12, 18], [86, ccy + 6, 22], [114, ccy + 6, 22]];
+      blobs.forEach(function (b, i) { o += '<circle cx="' + b[0] + '" cy="' + b[1] + '" r="' + b[2] + '" fill="' + (i % 2 ? "#5fb487" : "#6dc394") + '"/>'; });
+      var fruits = [[78, ccy - 14], [122, ccy - 18], [100, ccy - 36], [62, ccy + 10], [138, ccy + 8], [104, ccy - 6]];
+      fruits.forEach(function (f) { o += '<circle cx="' + f[0] + '" cy="' + f[1] + '" r="6" fill="#e8584f"/><circle cx="' + (f[0] - 2) + '" cy="' + (f[1] - 2) + '" r="1.8" fill="#fff" opacity=".8"/>'; });
+      if (stage === 7) {
+        [[88, ccy - 30], [116, ccy - 4], [70, ccy + 2], [132, ccy - 30]].forEach(function (f) {
+          for (var q = 0; q < 5; q++) { var aa = q * 72 * Math.PI / 180; o += '<circle cx="' + (f[0] + Math.cos(aa) * 4.5) + '" cy="' + (f[1] + Math.sin(aa) * 4.5) + '" r="3.6" fill="#ffc2d3"/>'; }
+          o += '<circle cx="' + f[0] + '" cy="' + f[1] + '" r="2.6" fill="#ffd75e"/>';
+        });
+        o += '<path d="M78 ' + (ccy - 52) + 'l8 14 14-18 14 18 8-14 4 22H74z" fill="#f2c14e" stroke="#e0a92f" stroke-width="2"/><circle cx="100" cy="' + (ccy - 44) + '" r="3.5" fill="#e8584f"/>';
+      }
+    }
+    if (stage >= 4) o += arms(cx, cy, r, sh);
+    o += body(cx, cy, r, col, sh);
+    o += face(cx, cy - 2, stage === 2 ? 0.85 : 1, mood);
+    if (stage >= 3) o += pencil(cx + r + (stage >= 4 ? 8 : 2), cy + 14);
+    if (stage === 7) o += sparkle(30, 48, 1) + sparkle(172, 64, 0.8) + sparkle(160, 160, 0.7, "#fff") + sparkle(40, 150, 0.6, "#fff");
+    if (mood === "proud" && stage < 7) o += sparkle(28, 54, 0.9) + sparkle(172, 70, 0.7);
+    o += "</svg>";
+    return o;
+  }
+
+  // ===== 演出 =====
+  function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("on"); }, 2600); }
+  function buzz(ms) { if (navigator.vibrate) { try { navigator.vibrate(ms || 18); } catch (e) {} } }
+  function confetti() {
+    var box = $("confetti"), colors = ["#4a9d7f", "#f2c14e", "#3a7bd5", "#e08b3e", "#ff9fb8"];
+    for (var i = 0; i < 30; i++) {
+      var el = document.createElement("i");
+      el.style.left = Math.random() * 100 + "vw"; el.style.background = colors[i % colors.length]; el.style.animationDelay = Math.random() * 0.4 + "s";
+      box.appendChild(el);
+      setTimeout(function (n) { return function () { if (n.parentNode) n.parentNode.removeChild(n); }; }(el), 2300);
+    }
+  }
+  var mood = "idle";
+  function drawMascot() { $("mascotWrap").innerHTML = mascotSVG(stageIndex(recordDays()), mood); }
+  function say(text, m, jump) {
+    var b = $("bubble"); b.textContent = text; b.style.animation = "none"; void b.offsetWidth; b.style.animation = "pop .35s ease";
+    mood = m || "idle"; drawMascot();
+    if (jump) { var w = $("mascotWrap"); w.classList.remove("jump"); void w.offsetWidth; w.classList.add("jump"); setTimeout(function () { w.classList.remove("jump"); }, 700); }
+  }
+  function idleTalk() {
+    var t = today(), h = dayHours(t), s = streak(), p = S().profile, st = stageIndex(recordDays());
+    if (p.timer) { say("計測中だよ。終わったら止めてね。", "idle"); return; }
+    if (p.motto && Math.random() < 0.25) { say(p.motto, "idle"); return; }
+    if (st === 0) { say("……zzz（1件つけると目をさますよ）", "sleepy"); return; }
+    if (!isWorkday(t) && h === 0) { say("今日はお休みの日。ゆっくりしてね。", "sleepy"); return; }
+    if (h === 0) {
+      if (s > 0) say("今日の分をつけると、連続" + (s + 1) + "日目だよ！", "idle");
+      else say("まず1件だけ。それで十分だよ。", "sleepy");
+    } else if (h >= p.goal) say("今日は" + hLab(h) + "h。ちゃんと残ってるよ。", "proud");
+    else say("今日はここまで" + hLab(h) + "h。あと" + hLab(Math.max(0, p.goal - h)) + "hで目標。", "idle");
+  }
+  function showEvolve(from, to) {
+    $("evoStage").innerHTML = '<div class="a">' + mascotSVG(from, "idle") + '</div><div class="flash"></div><div class="b">' + mascotSVG(to, "happy") + "</div>";
+    $("evoTitle").textContent = "ログくんが「" + STAGES[to].name + "」に育った！";
+    $("evoDesc").textContent = STAGES[to].desc;
+    $("evoModal").classList.add("on");
+    setTimeout(confetti, 1300); buzz([20, 60, 20, 60, 40]);
+  }
+  function checkEvolve() {
+    var p = S().profile, st = stageIndex(recordDays());
+    if (st > (p.seenStage || 0)) { var from = p.seenStage || 0; p.seenStage = st; touchProfile(); commit(); showEvolve(from, st); return true; }
+    return false;
+  }
+
+  // ===== 描画 =====
+  var selectedDate = today();
+  function renderHud() {
+    var days = recordDays(), st = stageIndex(days), wc = weekCount(weekStart(new Date()));
+    $("hudStreak").textContent = streak();
+    $("hudWeek").textContent = wc.got + "/" + wc.need;
+    $("hudDays").textContent = days;
+    $("hudStage").textContent = STAGES[st].name;
+  }
+  function renderGrowth() {
+    var days = recordDays(), st = stageIndex(days), nx = STAGES[st + 1];
+    drawMascot();
+    $("stName").innerHTML = esc(STAGES[st].name) + "<small>記録" + days + "日目</small>";
+    if (nx) {
+      var cur = STAGES[st].min, pct = Math.min(100, Math.round((days - cur) / (nx.min - cur) * 100));
+      $("gbar").style.width = pct + "%";
+      $("gnote").textContent = "次の「" + nx.name + "」まで あと" + (nx.min - days) + "日";
+    } else { $("gbar").style.width = "100%"; $("gnote").textContent = "最後のすがたまで育ちました。おめでとう！"; }
+  }
+  function renderRing() {
+    var ds = selectedDate, h = dayHours(ds), goal = S().profile.goal, pct = goal ? Math.min(1, h / goal) : 0, C = 2 * Math.PI * 42;
+    $("ringArc").setAttribute("stroke-dashoffset", (C * (1 - pct)).toFixed(1));
+    $("ringH").textContent = hLab(h);
+    $("ringC").textContent = dayEntries(ds).length + "件";
+    $("ringTitle").textContent = (ds === today() ? "今日" : jpDate(ds)) + "の積み上げ";
+    $("backToday").classList.toggle("hide", ds === today());
+    $("ringNote").textContent = isOff(ds) ? "休みの日です（連続は途切れません）" : h >= goal ? "目標達成。この日の記録はしっかり残っています。" : "目標 " + hLab(goal) + "h まであと " + hLab(goal - h) + "h";
+  }
+  function entryLine(e, withDate) {
+    return '<li><i class="dot' + (isSou(e.cat) ? " sou" : "") + '"></i><span class="h">' + hLab(e.hours) + 'h</span>' +
+      '<button type="button" class="c" data-edit="' + e.id + '">' + (withDate ? shortDate(e.date) + " " : "") + esc(e.cat) +
+      '<span class="m">' + esc([e.project, e.client, e.assign].filter(Boolean).join("・")) + (e.memo ? "｜" + esc(e.memo) : "") + "</span></button>" +
+      '<button type="button" class="ed" data-edit="' + e.id + '">直す</button></li>';
+  }
+  function renderDayList() {
+    var ds = selectedDate;
+    var rows = dayEntries(ds).sort(function (a, b) { return a.createdAt - b.createdAt; });
+    $("dayTitle").textContent = (ds === today() ? "今日" : jpDate(ds)) + "の記録";
+    $("dayList").innerHTML = rows.length ? rows.map(function (e) { return entryLine(e); }).join("") :
+      '<li><span class="empty">まだ記録がありません。上のボタンから15秒でつけられます。</span></li>';
+  }
+  function renderWeeks() {
+    var m = byDate(), t = today(), ws = weekStart(new Date()), out = [];
+    for (var w = 0; w < 12; w++) {
+      var start = addDays(ws, -7 * w), cells = [], sum = 0;
+      for (var i = 0; i < 7; i++) {
+        var day = addDays(start, i), ds = dstr(day), h = m[ds] || 0;
+        sum += h;
+        var cls = h === 0 ? "" : h < 2 ? "l1" : h < 4 ? "l2" : h < 6 ? "l3" : "l4";
+        if (!h && isOff(ds)) cls = "off";
+        if (ds === t) cls += " today";
+        if (ds > t) cls += " future";
+        cells.push('<button type="button" class="day ' + cls + '" data-date="' + ds + '" aria-label="' + jpDate(ds) + '">' + (isOff(ds) && !h ? "休" : day.getDate()) + "</button>");
+      }
+      var wc = weekCount(start);
+      var label = shortDate(dstr(start)) + "〜" + shortDate(dstr(addDays(start, 6))) + (w === 0 ? "<br>（今週）" : "");
+      out.push('<div class="wk"><span class="lab">' + label + '</span><span class="days">' + cells.join("") + '</span><span class="meta"><b class="' + (wc.need && wc.got >= wc.need ? "full" : "") + '">平日' + wc.got + "/" + wc.need + "</b>" + hLab(r1(sum)) + "h</span></div>");
+    }
+    $("weeks").innerHTML = out.join("");
+  }
+  function renderStats() {
+    var tot = allEntries().reduce(function (a, e) { return a + e.hours; }, 0);
+    var items = [["連続（営業日）", streak() + "日"], ["最長連続", longestStreak() + "日"], ["記録した日", recordDays() + "日"], ["累計時間", hLab(r1(tot)) + "h"], ["累計件数", allEntries().length + "件"], ["皆勤週", perfectWeeks() + "週"]];
+    $("stats").innerHTML = items.map(function (i) { return '<div class="st"><span>' + i[0] + "</span><b>" + i[1] + "</b></div>"; }).join("");
+  }
+  var BADGES = [
+    { id: "first", icon: "🌱", label: "はじめの1件", note: "最初の記録", test: function () { return allEntries().length >= 1; } },
+    { id: "s3", icon: "🔥", label: "3日連続", note: "営業日で3日", test: function () { return longestStreak() >= 3; } },
+    { id: "s5", icon: "🌟", label: "1週間連続", note: "営業日で5日", test: function () { return longestStreak() >= 5; } },
+    { id: "s20", icon: "🏆", label: "1か月連続", note: "営業日で20日", test: function () { return longestStreak() >= 20; } },
+    { id: "wk1", icon: "📅", label: "皆勤週", note: "出勤日を全部", test: function () { return perfectWeeks() >= 1; } },
+    { id: "wk4", icon: "🗓️", label: "皆勤週×4", note: "皆勤週が4週", test: function () { return perfectWeeks() >= 4; } },
+    { id: "d10", icon: "🪴", label: "記録10日", note: "記録した日数", test: function () { return recordDays() >= 10; } },
+    { id: "d30", icon: "🌳", label: "記録30日", note: "記録した日数", test: function () { return recordDays() >= 30; } },
+    { id: "n100", icon: "📚", label: "100件", note: "記録した件数", test: function () { return allEntries().length >= 100; } },
+    { id: "fill", icon: "🩹", label: "抜けを埋めた", note: "過去日に記録", test: function () { return allEntries().some(function (e) { return e.backfill; }); } },
+    { id: "share", icon: "🙌", label: "仲間に報告", note: "報告文をコピー", test: function () { return (S().profile.shareCount || 0) >= 1; } },
+    { id: "motto", icon: "💬", label: "合言葉を決めた", note: "チームの合言葉", test: function () { return !!S().profile.motto; } }
+  ];
+  function renderBadges(withToast) {
+    var gained = [], p = S().profile;
+    $("badges").innerHTML = BADGES.map(function (b) {
+      var got = b.test();
+      if (got && !p.badges[b.id]) { p.badges[b.id] = Date.now(); gained.push(b.label); }
+      return '<div class="bg' + (got ? " got" : "") + '"><em>' + (got ? b.icon : "🔒") + "</em><b>" + b.label + "</b><span>" + b.note + "</span></div>";
+    }).join("");
+    if (gained.length) { touchProfile(); commit(); }
+    if (withToast && gained.length) setTimeout(function () { toast("🎉 バッジ獲得：" + gained.join("、")); }, 900);
+  }
+  function renderRatio() {
+    var mk = today().slice(0, 7), s = 0, c = 0;
+    allEntries().forEach(function (e) { if (e.date.slice(0, 7) !== mk) return; if (isSou(e.cat)) c += e.hours; else s += e.hours; });
+    var t = s + c;
+    if (!t) { $("ratio").innerHTML = '<div class="s" style="width:100%;background:#f0eae0;color:#8a8378;">今月の記録なし</div>'; $("ratioNote").textContent = ""; return; }
+    var sp = Math.round(s / t * 1000) / 10;
+    var cp = r1(100 - sp);
+    $("ratio").innerHTML = (sp > 0 ? '<div class="s" style="width:' + sp + '%">' + (sp >= 15 ? "作 " + sp + "%" : "") + "</div>" : "") +
+      (cp > 0 ? '<div class="c" style="width:' + cp + '%">' + (cp >= 15 ? "創 " + cp + "%" : "") + "</div>" : "");
+    $("ratioNote").textContent = "今月の記録 " + hLab(r1(t)) + "h（作 " + hLab(r1(s)) + "h／創 " + hLab(r1(c)) + "h）";
+  }
+  function renderZukan() {
+    var days = recordDays(), cur = stageIndex(days);
+    $("zukan").innerHTML = STAGES.map(function (s, i) {
+      var got = i <= cur;
+      return '<button type="button" class="zk' + (i === cur ? " now" : "") + (got ? "" : " lock") + '" data-stage="' + i + '" style="font:inherit;color:inherit;">' +
+        '<div class="pic">' + mascotSVG(i, "idle") + "</div><b>" + (got ? esc(s.name) : "？？？") + '</b><span class="cond">記録した日 ' + s.min + "日〜</span>" +
+        "<p>" + (got ? esc(s.desc) : "まだ見ぬすがた。続けると会える。") + "</p>" + (i === cur ? '<span class="tag">いまのすがた</span>' : "") + "</button>";
+    }).join("");
+  }
+  function renderMonths() {
+    var set = {}; allEntries().forEach(function (e) { set[e.date.slice(0, 7)] = 1; });
+    var months = Object.keys(set).sort().reverse(); if (!months.length) months = [today().slice(0, 7)];
+    var cur = $("exportMonth").value;
+    $("exportMonth").innerHTML = months.map(function (m) { var p = m.split("-"); return '<option value="' + m + '">' + (+p[0]) + "年" + (+p[1]) + "月</option>"; }).join("");
+    if (cur && months.indexOf(cur) !== -1) $("exportMonth").value = cur;
+  }
+  function renderSettings() {
+    var p = S().profile;
+    if (document.activeElement !== $("nameInput")) $("nameInput").value = p.name || "";
+    if (document.activeElement !== $("goalInput")) $("goalInput").value = p.goal;
+    if (document.activeElement !== $("mottoInput")) $("mottoInput").value = p.motto || "";
+  }
+  function renderAll(withToast) {
+    try {
+      renderHud(); renderGrowth(); renderRing(); renderDayList(); renderWeeks(); renderStats();
+      renderBadges(withToast); renderRatio(); renderZukan(); renderMonths(); renderSettings(); timerTick(); renderSave();
+      $("reportBox").value = buildReport();
+      renderNudge(); renderInstall(); $("appVer").textContent = APP_VERSION;
+      $("demoBar").classList.toggle("on", demo);
+      $("demoBtn").textContent = demo ? "デモ表示を終える" : "デモ表示にする";
+    } catch (err) { console.error(err); }
+  }
+
+  // ===== タブ =====
+  var navBtns = document.querySelectorAll(".nav button");
+  function showTab(name) {
+    Array.prototype.forEach.call(navBtns, function (x) { x.classList.toggle("on", x.getAttribute("data-tab") === name); });
+    Array.prototype.forEach.call(document.querySelectorAll(".tabpane"), function (p) { p.classList.remove("on"); });
+    $("tab-" + name).classList.add("on");
+    window.scrollTo(0, 0);
+  }
+  Array.prototype.forEach.call(navBtns, function (b) { b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); buzz(8); }); });
+
+  // ===== 入力シート =====
+  var form = { mode: "add", id: null, date: today(), cat: SAKU[0], hours: 1, project: "", client: "社内", assign: "本属", memo: "" };
+  function openSheet(mode, entry, date) {
+    var p = S().profile;
+    form.mode = mode; form.id = entry ? entry.id : null;
+    if (entry) { form.date = entry.date; form.cat = entry.cat; form.hours = entry.hours; form.project = entry.project || ""; form.client = entry.client || "社内"; form.assign = entry.assign || "本属"; form.memo = entry.memo || ""; }
+    else { form.date = date || selectedDate; form.cat = p.last.cat || SAKU[0]; form.hours = 1; form.project = p.last.project || ""; form.client = p.last.client || "社内"; form.assign = p.last.assign || "本属"; form.memo = ""; }
+    $("sheetTitle").textContent = mode === "edit" ? "記録を直す" : mode === "timer" ? "何を計測する？" : "記録を追加";
+    $("addBtn").textContent = mode === "edit" ? "この内容で更新する" : mode === "timer" ? "▶ この内容で計測を始める" : "この内容で記録する";
+    $("delBtn").classList.toggle("hide", mode !== "edit");
+    $("dateBlock").classList.toggle("hide", mode === "timer");
+    $("hourBlock").classList.toggle("hide", mode === "timer");
+    $("dateInput").value = form.date; $("dateInput").max = today();
+    $("projInput").value = form.project; $("memoInput").value = form.memo;
+    renderCats(); renderHourChips(); renderProj(); renderSegs(); renderOff();
+    $("backdrop").classList.add("on"); $("sheet").classList.add("on"); $("sheet").setAttribute("aria-hidden", "false");
+    $("sheet").scrollTop = 0; document.body.classList.add("locked");
+    if (!sheetPushed) { try { history.pushState({ lk: "sheet" }, ""); sheetPushed = true; } catch (e) {} }
+    setTimeout(function () { try { $("closeSheet").focus({ preventScroll: true }); } catch (e) {} }, 300);
+  }
+  var sheetPushed = false;
+  function sheetOpen() { return $("sheet").classList.contains("on"); }
+  function closeSheet(fromPop) {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    $("backdrop").classList.remove("on"); $("sheet").classList.remove("on"); $("sheet").setAttribute("aria-hidden", "true");
+    document.body.classList.remove("locked");
+    if (sheetPushed) { sheetPushed = false; if (fromPop !== true) { try { history.back(); } catch (e) {} } }
+  }
+  window.addEventListener("popstate", function () { if (sheetOpen()) { sheetPushed = false; closeSheet(true); } });
+  $("openSheet").addEventListener("click", function () { buzz(); openSheet("add"); });
+  $("closeSheet").addEventListener("click", function () { closeSheet(); });
+  $("backdrop").addEventListener("click", function () { closeSheet(); });
+  function chip(c, cls) { return '<button type="button" class="chip' + cls + (c === form.cat ? " on" : "") + '" data-cat="' + esc(c) + '">' + esc(c) + "</button>"; }
+  function renderCats() { $("catSaku").innerHTML = SAKU.map(function (c) { return chip(c, ""); }).join(""); $("catSou").innerHTML = SOU.map(function (c) { return chip(c, " sou"); }).join(""); }
+  function renderHourChips() {
+    $("hourChips").innerHTML = HOURS.map(function (h) { return '<button type="button" class="chip h' + (h === form.hours ? " on" : "") + '" data-h="' + h + '">' + h + "h</button>"; }).join("");
+    $("hourInput").value = form.hours;
+  }
+  function renderProj() {
+    var ps = S().profile.projects || [];
+    $("projChips").innerHTML = ps.slice(0, 6).map(function (p) { return '<button type="button" class="chip p' + (p === form.project ? " on" : "") + '" data-proj="' + esc(p) + '">' + esc(p) + "</button>"; }).join("");
+    $("projChips").style.display = ps.length ? "" : "none";
+  }
+  function renderSegs() {
+    Array.prototype.forEach.call($("segClient").children, function (b) { b.classList.toggle("on", b.getAttribute("data-v") === form.client); });
+    Array.prototype.forEach.call($("segAssign").children, function (b) { b.classList.toggle("on", b.getAttribute("data-v") === form.assign); });
+  }
+  function renderOff() {
+    var ds = form.date, wk = isWeekend(ds), off = isOff(ds);
+    $("offText").textContent = wk ? "土日です（連続は途切れません）" : off ? "この日は休みです（連続は途切れません）" : "この日は出勤日です";
+    $("offBtn").textContent = off ? "出勤日に戻す" : "休みにする";
+    $("offBtn").classList.toggle("on", off);
+    $("offBtn").style.display = wk ? "none" : "";
+  }
+  function onCat(e) { var b = e.target.closest("[data-cat]"); if (!b) return; form.cat = b.getAttribute("data-cat"); renderCats(); buzz(8); }
+  $("catSaku").addEventListener("click", onCat); $("catSou").addEventListener("click", onCat);
+  $("hourChips").addEventListener("click", function (e) { var b = e.target.closest("[data-h]"); if (!b) return; form.hours = parseFloat(b.getAttribute("data-h")); renderHourChips(); buzz(8); });
+  $("hourInput").addEventListener("input", function () { var v = parseFloat(this.value); if (v > 0) { form.hours = v; Array.prototype.forEach.call(document.querySelectorAll("#hourChips .chip"), function (c) { c.classList.toggle("on", parseFloat(c.getAttribute("data-h")) === v); }); } });
+  function stepHour(d) {
+    var v = Math.round(((parseFloat($("hourInput").value) || form.hours || 0) + d) * 4) / 4;
+    v = Math.min(24, Math.max(0.25, v)); form.hours = v; renderHourChips(); buzz(8);
+  }
+  $("hourMinus").addEventListener("click", function () { stepHour(-0.25); });
+  $("hourPlus").addEventListener("click", function () { stepHour(0.25); });
+  $("projInput").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("memoInput").focus(); } });
+  $("memoInput").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); this.blur(); } });
+  $("projChips").addEventListener("click", function (e) { var b = e.target.closest("[data-proj]"); if (!b) return; form.project = b.getAttribute("data-proj"); $("projInput").value = form.project; renderProj(); buzz(8); });
+  $("projInput").addEventListener("input", function () { form.project = this.value.trim(); renderProj(); });
+  $("memoInput").addEventListener("input", function () { form.memo = this.value; });
+  $("segClient").addEventListener("click", function (e) { var b = e.target.closest("[data-v]"); if (!b) return; form.client = b.getAttribute("data-v"); renderSegs(); });
+  $("segAssign").addEventListener("click", function (e) { var b = e.target.closest("[data-v]"); if (!b) return; form.assign = b.getAttribute("data-v"); renderSegs(); });
+  $("dateInput").addEventListener("change", function () {
+    var v = this.value || today();
+    if (v > today()) { toast("未来の日付には記録できません"); v = today(); this.value = v; }
+    form.date = v; renderOff();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-quick]"), function (b) {
+    b.addEventListener("click", function () { var n = -parseInt(b.getAttribute("data-quick"), 10); form.date = n === 0 ? today() : prevWorkday(today(), n); $("dateInput").value = form.date; renderOff(); buzz(8); });
+  });
+  $("offBtn").addEventListener("click", function () {
+    var p = S().profile, ds = form.date;
+    if (p.offDays[ds]) delete p.offDays[ds]; else p.offDays[ds] = 1;
+    touchProfile(); commit(); renderOff(); renderAll(false);
+    toast(p.offDays[ds] ? jpDate(ds) + "を休みにしました" : jpDate(ds) + "を出勤日に戻しました");
+  });
+  function rememberProject(pr) {
+    if (!pr) return;
+    var p = S().profile, arr = (p.projects || []).filter(function (x) { return x !== pr; });
+    arr.unshift(pr); p.projects = arr.slice(0, 8);
+  }
+  function findEntry(id) {
+    var ms = S().months, hit = null;
+    Object.keys(ms).forEach(function (k) { ms[k].entries.forEach(function (e, i) { if (e.id === id) hit = { k: k, i: i, e: e }; }); });
+    return hit;
+  }
+  $("addBtn").addEventListener("click", function () {
+    var p = S().profile;
+    form.project = $("projInput").value.trim(); form.memo = $("memoInput").value.trim();
+    p.last = { cat: form.cat, project: form.project, client: form.client, assign: form.assign };
+    rememberProject(form.project);
+    if (form.mode === "timer") {
+      p.timer = { start: Date.now(), cat: form.cat, project: form.project, client: form.client, assign: form.assign, memo: form.memo };
+      touchProfile(); commit(); closeSheet(); timerTick();
+      say("計測を始めたよ。終わったら止めてね！", "idle", true); buzz();
+      return;
+    }
+    var hours = Math.round(parseFloat($("hourInput").value || form.hours) * 4) / 4;
+    if (!(hours > 0) || hours > 24) { toast("時間は0.25〜24hで入力してください"); return; }
+    if (form.date > today()) { toast("未来の日付には記録できません"); return; }
+    var beforeDay = dayHours(form.date) === 0;
+    if (form.mode === "edit") {
+      var hit = findEntry(form.id); if (!hit) { closeSheet(); return; }
+      var e = hit.e;
+      S().months[hit.k].entries.splice(hit.i, 1); touchMonth(hit.k);
+      var ne = Object.assign({}, e, { date: form.date, cat: form.cat, hours: hours, project: form.project, client: form.client, assign: form.assign, memo: form.memo, updatedAt: Date.now() });
+      var k2 = putEntry(S(), ne); touchMonth(k2);
+      touchProfile(); commit(); closeSheet(); selectedDate = form.date; renderAll(true); checkEvolve();
+      toast("記録を更新しました"); return;
+    }
+    var ent = { id: uid(), date: form.date, cat: form.cat, hours: hours, project: form.project, client: form.client, assign: form.assign, memo: form.memo, backfill: form.date !== today(), createdAt: Date.now(), updatedAt: Date.now() };
+    var k = putEntry(S(), ent); touchMonth(k); touchProfile(); commit();
+    if (!demo && !storeState.persisted) requestPersist();
+    closeSheet(); selectedDate = form.date; renderAll(true); buzz([10, 30, 10]);
+    toast("記録しました（+" + hLab(hours) + "h、" + (form.date === today() ? "今日" : shortDate(form.date)) + " 計" + hLab(dayHours(form.date)) + "h）");
+    if (checkEvolve()) return;
+    var h = dayHours(form.date), s = streak(), msg;
+    if (form.date !== today()) msg = "抜けてた" + shortDate(form.date) + "を埋めてくれてありがとう！";
+    else if (h >= p.goal) { msg = "目標の" + hLab(p.goal) + "h達成！おつかれさま！"; confetti(); }
+    else if (beforeDay && s >= 2) msg = "これで連続" + s + "日目！続いてるね！";
+    else if (beforeDay) msg = "今日の1件目！これがいちばん大事だよ。";
+    else msg = "ちょっとずつ積み上がってるよ。いい調子！";
+    say(msg, "happy", true);
+    setTimeout(function () { mood = "idle"; drawMascot(); }, 3000);
+  });
+  $("delBtn").addEventListener("click", function () {
+    var hit = findEntry(form.id); if (!hit) return;
+    askConfirm("この記録を削除しますか？", hLab(hit.e.hours) + "h ／ " + hit.e.cat, function () {
+      S().months[hit.k].entries.splice(hit.i, 1); touchMonth(hit.k); touchProfile(); commit();
+      closeSheet(); renderAll(false); toast("1件削除しました");
+    });
+  });
+  function onEditClick(e) { var b = e.target.closest("[data-edit]"); if (!b) return; var hit = findEntry(b.getAttribute("data-edit")); if (hit) openSheet("edit", hit.e); }
+  $("dayList").addEventListener("click", onEditClick);
+  $("weeks").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-date]"); if (!b) return;
+    var ds = b.getAttribute("data-date"); if (ds > today()) { toast("未来の日には記録できません"); return; }
+    selectedDate = ds; renderRing(); renderDayList(); $("reportBox").value = buildReport();
+    showTab("home"); toast(jpDate(ds) + "を表示しています");
+  });
+
+  $("backToday").addEventListener("click", function () { selectedDate = today(); renderRing(); renderDayList(); $("reportBox").value = buildReport(); });
+
+  // ===== タイマー（開始時の区分で記録。日をまたいだら日ごとに分ける） =====
+  function timerTick() {
+    var t = S().profile.timer;
+    $("timerCancel").classList.toggle("hide", !t);
+    if (!t) { $("timerLabel").textContent = ""; $("timerBtn").textContent = "▶ 計測を開始"; $("timerBtn").classList.remove("run"); return; }
+    var sec = Math.max(0, Math.floor((Date.now() - t.start) / 1000));
+    $("timerLabel").textContent = "計測中 " + pad(Math.floor(sec / 3600)) + ":" + pad(Math.floor(sec % 3600 / 60)) + ":" + pad(sec % 60) + "　" + t.cat + (t.project ? "／" + t.project : "");
+    $("timerBtn").textContent = "■ 止めて記録する"; $("timerBtn").classList.add("run");
+  }
+  $("timerBtn").addEventListener("click", function () {
+    var p = S().profile, t = p.timer;
+    if (!t) { openSheet("timer"); return; }
+    var start = new Date(t.start), end = new Date(), pieces = [], cur = start;
+    while (cur < end) {
+      var nextMid = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 1);
+      var segEnd = nextMid < end ? nextMid : end;
+      pieces.push({ date: dstr(cur), h: (segEnd - cur) / 3600000 });
+      cur = segEnd;
+    }
+    var total = pieces.reduce(function (a, x) { return a + x.h; }, 0);
+    var made = 0, beforeToday = dayHours(today()) === 0;
+    pieces.forEach(function (x) {
+      var h = Math.round(x.h * 4) / 4;
+      if (pieces.length === 1 && h < 0.25) h = 0.25;
+      if (h <= 0) return;
+      var k = putEntry(S(), { id: uid(), date: x.date, cat: t.cat, hours: h, project: t.project, client: t.client, assign: t.assign, memo: t.memo || "", backfill: false, src: "timer", createdAt: Date.now(), updatedAt: Date.now() });
+      touchMonth(k); made++;
+    });
+    p.timer = null; touchProfile(); commit(); selectedDate = today(); renderAll(true);
+    toast("計測を記録しました（" + hLab(Math.max(0.25, Math.round(total * 4) / 4)) + "h" + (made > 1 ? "、" + made + "日に分けて記録" : "") + "）");
+    if (!checkEvolve()) say(beforeToday ? "今日の1件目！計測おつかれさま。" : "計測おつかれさま！", "happy", true);
+  });
+  setInterval(timerTick, 1000);
+  $("timerCancel").addEventListener("click", function () {
+    askConfirm("計測を取り消しますか？", "この計測は記録されません。", function () {
+      S().profile.timer = null; touchProfile(); commit(); timerTick(); toast("計測を取り消しました"); idleTalk();
+    });
+  });
+
+  // ===== 報告 =====
+  function buildReport() {
+    var ds = selectedDate, rows = dayEntries(ds).sort(function (a, b) { return a.createdAt - b.createdAt; }), p = S().profile, lines = [];
+    lines.push("【" + shortDate(ds) + "（" + WD[toDate(ds).getDay()] + "）のジョブログ】" + (p.name ? " " + p.name : ""));
+    if (!rows.length) lines.push("この日の記録はまだありません。");
+    else {
+      lines.push("記録 " + hLab(dayHours(ds)) + "h／" + rows.length + "件");
+      rows.forEach(function (e) { lines.push("・" + (e.project ? e.project + "：" : "") + e.cat + " " + hLab(e.hours) + "h" + (e.memo ? "（" + e.memo + "）" : "")); });
+    }
+    var wc = weekCount(weekStart(new Date()));
+    lines.push("連続 " + streak() + "営業日／今週 " + wc.got + "/" + wc.need + "日／ログくん「" + STAGES[stageIndex(recordDays())].name + "」");
+    return lines.join("\n");
+  }
+  function copyText(text, ok, onDone) {
+    function done() { toast(ok); if (onDone) onDone(); }
+    function fallback() {
+      var ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      var okk = false; try { okk = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+      if (okk) done(); else toast("コピーできませんでした。文字を長押しして選んでください");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  }
+  $("reportCopy").addEventListener("click", function () {
+    copyText($("reportBox").value || buildReport(), "コピーしました。チャットに貼って送れます", function () {
+      S().profile.shareCount = (S().profile.shareCount || 0) + 1; touchProfile(); commit(); renderBadges(true);
+    });
+  });
+  if (navigator.share) {
+    $("reportShare").classList.remove("hide");
+    $("reportShare").addEventListener("click", function () {
+      navigator.share({ text: $("reportBox").value || buildReport() }).then(function () {
+        S().profile.shareCount = (S().profile.shareCount || 0) + 1; touchProfile(); commit(); renderBadges(true);
+      }, function () {});
+    });
+  }
+  $("mottoInput").addEventListener("change", function () { S().profile.motto = this.value.trim(); touchProfile(); commit(); renderBadges(true); toast("合言葉を保存しました"); });
+  $("nameInput").addEventListener("change", function () { S().profile.name = this.value.trim(); touchProfile(); commit(); $("reportBox").value = buildReport(); toast("なまえを保存しました"); });
+  $("goalInput").addEventListener("change", function () { var g = Math.min(16, Math.max(1, parseFloat(this.value) || 6)); S().profile.goal = g; this.value = g; touchProfile(); commit(); renderRing(); });
+
+  // ===== 書き出し =====
+  function exportRows(mk) {
+    var p = S().profile, rows = [["日付", "登録者名", "案件名", "社内/クライアント", "本属/兼務", "業務区分", "作/創", "時間", "作業内容"]];
+    allEntries().filter(function (e) { return e.date.slice(0, 7) === mk; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt; })
+      .forEach(function (e) { rows.push([e.date.replace(/-/g, "/"), p.name || "未設定", e.project || "", e.client || "", e.assign || "", e.cat, isSou(e.cat) ? "創" : "作", hLab(e.hours), e.memo || ""]); });
+    return rows;
+  }
+  function toCsv(rows) { return rows.map(function (r) { return r.map(function (v) { var s = v == null ? "" : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(","); }).join("\r\n"); }
+  function saveFile(name, data, mime, okMsg, onDone) {
+    var blob = new Blob([data], { type: mime });
+    function viaLink() {
+      try {
+        var url = URL.createObjectURL(blob), a = document.createElement("a");
+        a.href = url; a.download = name; a.rel = "noopener"; a.style.display = "none";
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 4000);
+        toast(okMsg); if (onDone) onDone();
+      } catch (e) { toast("保存できませんでした。コピーをお使いください"); }
+    }
+    // iPhone/iPad は共有シートから「ファイルに保存」できる形が確実
+    if (isIOS() && navigator.canShare && typeof File === "function") {
+      var file;
+      try { file = new File([blob], name, { type: mime }); } catch (e) { file = null; }
+      if (file && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: name }).then(function () { toast(okMsg); if (onDone) onDone(); }, function (e) {
+          if (e && e.name === "AbortError") return;
+          viaLink();
+        });
+        return;
+      }
+    }
+    viaLink();
+  }
+  $("csvBtn").addEventListener("click", function () {
+    var mk = $("exportMonth").value, rows = exportRows(mk);
+    if (rows.length < 2) { toast("その月の記録がありません"); return; }
+    saveFile("joblog_" + mk + ".csv", "﻿" + toCsv(rows), "text/csv", (rows.length - 1) + "件を保存しました");
+  });
+  $("copyBtn").addEventListener("click", function () {
+    var rows = exportRows($("exportMonth").value);
+    if (rows.length < 2) { toast("その月の記録がありません"); return; }
+    copyText(rows.map(function (r) { return r.map(function (v) { return String(v).replace(/[\t\n]/g, " "); }).join("\t"); }).join("\n"), (rows.length - 1) + "件をコピーしました。表計算に貼れます");
+  });
+  function backupText() { return JSON.stringify({ app: "logkun", v: 3, exportedAt: new Date().toISOString(), profile: S().profile, months: S().months }); }
+  function markBackup() { if (demo) return; S().profile.lastBackupAt = Date.now(); touchProfile(); commit(); renderNudge(); }
+  $("bkSave").addEventListener("click", function () { if (!allEntries().length) { toast("まだ記録がありません"); return; } saveFile("logkun_backup_" + today() + ".json", backupText(), "application/json", "バックアップを保存しました", markBackup); });
+  $("bkCopy").addEventListener("click", function () { copyText(backupText(), "バックアップをコピーしました。メモやメールに貼って保管してください", markBackup); });
+  $("bkImportBtn").addEventListener("click", function () { $("bkFile").click(); });
+  $("bkPasteBtn").addEventListener("click", function () { $("pasteBox").classList.toggle("hide"); });
+  $("bkFile").addEventListener("change", function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    var rd = new FileReader(); rd.onload = function () { importText(String(rd.result)); }; rd.readAsText(f); this.value = "";
+  });
+  $("pasteDo").addEventListener("click", function () { importText($("pasteArea").value); });
+  function importText(txt) {
+    var o; try { o = JSON.parse(txt); } catch (e) { toast("読み込めませんでした（形式が違います）"); return; }
+    if (!o || !o.profile || !o.months) { toast("ログくんのバックアップではないようです"); return; }
+    var n = 0; Object.keys(o.months).forEach(function (k) { n += ((o.months[k] || {}).entries || []).length; });
+    askConfirm("バックアップを読み込みますか？", n + "件の記録で、いまの記録を置き換えます。", function () {
+      var st = normalize(o), now = Date.now();
+      st.profile.updatedAt = now; Object.keys(st.months).forEach(function (k) { st.months[k].updatedAt = now; });
+      if (demo) demoStore = st; else real = st;
+      commit(); selectedDate = today(); renderAll(false); $("pasteBox").classList.add("hide"); toast("読み込みました（" + n + "件）");
+    });
+  }
+  // ===== 確認ダイアログ =====
+  var cfCb = null;
+  function askConfirm(title, text, cb) { $("cfTitle").textContent = title; $("cfText").textContent = text; cfCb = cb; $("confirmModal").classList.add("on"); }
+  $("cfNo").addEventListener("click", function () { $("confirmModal").classList.remove("on"); cfCb = null; });
+  $("cfYes").addEventListener("click", function () { $("confirmModal").classList.remove("on"); var c = cfCb; cfCb = null; if (c) c(); });
+  $("evoClose").addEventListener("click", function () { $("evoModal").classList.remove("on"); say("見て！「" + STAGES[stageIndex(recordDays())].name + "」になったよ！", "proud", true); });
+  $("zukan").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-stage]"); if (!b) return;
+    var i = +b.getAttribute("data-stage"), cur = stageIndex(recordDays());
+    if (i > cur) { toast("記録した日が" + STAGES[i].min + "日になると会えます"); return; }
+    $("viewPic").innerHTML = mascotSVG(i, "happy"); $("viewTitle").textContent = STAGES[i].name; $("viewDesc").textContent = STAGES[i].desc + "（記録した日 " + STAGES[i].min + "日〜）";
+    $("viewModal").classList.add("on");
+  });
+  $("viewClose").addEventListener("click", function () { $("viewModal").classList.remove("on"); });
+  $("resetBtn").addEventListener("click", function () {
+    askConfirm(demo ? "デモの記録をリセットしますか？" : "全データを削除しますか？", demo ? "サンプルデータを最初の状態に戻します。" : "この端末とクラウドの記録をすべて削除します。元に戻せません。先にバックアップをおすすめします。", function () {
+      if (demo) { demoStore = seedDemo(); }
+      else {
+        var keepName = real.profile.name;
+        real = blankStore(); real.profile.name = keepName; real.profile.updatedAt = Date.now();
+      }
+      commit(); selectedDate = today(); renderAll(false); say("またゼロからやっていこう！", "idle", true); toast(demo ? "デモを最初に戻しました" : "すべて削除しました");
+    });
+  });
+
+  // ===== デモ（本番の記録とは完全に別。保存しない） =====
+  function seedDemo() {
+    var st = blankStore(), projs = ["A社 春キャンペーン", "B社 店頭POP", "社内 定例", "C社 周年企画"], d = new Date(), got = 0, guard = 0, offMade = false;
+    st.profile.name = "デモ ユーザー"; st.profile.projects = projs.slice(); st.profile.motto = "まず1件、それでいい";
+    var all = SAKU.concat(SOU);
+    while (got < 29 && guard < 120) {
+      d = addDays(d, -1); guard++;
+      var ds = dstr(d); if (isWeekend(ds)) continue;
+      if (got === 21 && !offMade) { st.profile.offDays[ds] = 1; offMade = true; continue; }
+      var n = 2 + (got % 3);
+      for (var j = 0; j < n; j++) {
+        var pr = projs[(got + j) % projs.length];
+        putEntry(st, { id: "d" + got + "_" + j, date: ds, cat: all[(got * 3 + j) % all.length], hours: [0.5, 1, 1.5, 2, 0.75][(got + j) % 5], project: pr, client: pr.indexOf("社内") === 0 ? "社内" : "クライアント", assign: j === 2 ? "兼務" : "本属", memo: "", backfill: false, createdAt: d.getTime() + j * 1000, updatedAt: d.getTime() });
+      }
+      got++;
+    }
+    st.profile.seenStage = stageIndex(29);
+    return st;
+  }
+  function enterDemo() { demoStore = seedDemo(); demo = true; selectedDate = today(); showTab("home"); renderAll(false); say("デモだよ。今日の分をつけると、次のすがたに育つよ！", "proud", true); }
+  function exitDemo() { demo = false; demoStore = null; selectedDate = today(); if (location.hash === "#demo") { try { history.replaceState(null, "", location.pathname); } catch (e) {} } renderAll(false); idleTalk(); toast("自分の記録に戻りました"); }
+  $("demoBtn").addEventListener("click", function () { if (demo) exitDemo(); else enterDemo(); });
+  $("exitDemo").addEventListener("click", exitDemo);
+
+  // ===== バックアップのおすすめ =====
+  function renderNudge() {
+    var p = S().profile, now = Date.now(), DAY = 86400000;
+    var show = !demo && recordDays() >= 5 && (!p.lastBackupAt || now - p.lastBackupAt > 14 * DAY) && (!p.nudgeAt || now - p.nudgeAt > 3 * DAY);
+    $("backupNudge").classList.toggle("hide", !show);
+  }
+  $("nudgeGo").addEventListener("click", function () { showTab("more"); setTimeout(function () { $("bkSave").scrollIntoView({ behavior: "smooth", block: "center" }); }, 50); });
+  $("nudgeLater").addEventListener("click", function () { S().profile.nudgeAt = Date.now(); touchProfile(); commit(); renderNudge(); });
+
+  // ===== ホーム画面に追加 =====
+  var deferredPrompt = null;
+  function renderInstall() {
+    var p = real.profile, card = $("installCard");
+    var snoozed = p.installDismissed && Date.now() - p.installDismissed < 7 * 86400000;
+    if (isStandalone() || snoozed || demo) { card.classList.add("hide"); return; }
+    if (deferredPrompt) {
+      card.classList.remove("hide"); $("installBtn").classList.remove("hide"); $("iosSteps").classList.add("hide");
+      $("installText").textContent = "アプリのように1タップで開けて、オフラインでも使えます。";
+    } else if (isIOS()) {
+      card.classList.remove("hide"); $("installBtn").classList.add("hide"); $("iosSteps").classList.remove("hide");
+      $("installText").textContent = /CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)
+        ? "アプリのように開けて、記録も消えにくくなります。（Safari以外のブラウザでは、メニューから「ホーム画面に追加」を選んでください）"
+        : "アプリのように開けて、記録も消えにくくなります。Safariで次の手順をどうぞ。";
+    } else card.classList.add("hide");
+  }
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); deferredPrompt = e; renderInstall(); });
+  window.addEventListener("appinstalled", function () { deferredPrompt = null; renderInstall(); toast("ホーム画面に追加しました！"); });
+  $("installBtn").addEventListener("click", function () {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(function () { deferredPrompt = null; renderInstall(); }, function () {});
+  });
+  $("installDismiss").addEventListener("click", function () { real.profile.installDismissed = Date.now(); touchProfile(); commit(); renderInstall(); });
+
+  // ===== オフライン対応・更新 =====
+  if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").then(function (reg) {
+        function offer(w) { if (!w) return; $("updateBar").classList.remove("hide"); $("updateBtn").onclick = function () { w.postMessage("skipWaiting"); }; }
+        if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+        reg.addEventListener("updatefound", function () {
+          var w = reg.installing; if (!w) return;
+          w.addEventListener("statechange", function () { if (w.state === "installed" && navigator.serviceWorker.controller) offer(w); });
+        });
+        document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { try { reg.update(); } catch (e) {} } });
+      }, function () {});
+      var reloaded = false;
+      navigator.serviceWorker.addEventListener("controllerchange", function () { if (reloaded) return; reloaded = true; location.reload(); });
+    });
+  }
+
+  // ===== アプリに戻ってきたとき（日付の切り替わり・他タブでの変更） =====
+  var lastDay = today();
+  function onResume() {
+    var t = today();
+    if (t !== lastDay) { if (selectedDate === lastDay) selectedDate = t; lastDay = t; renderAll(false); idleTalk(); }
+    else timerTick();
+  }
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") onResume(); });
+  window.addEventListener("focus", onResume);
+  setInterval(function () { if (today() !== lastDay) onResume(); }, 60000);
+  window.addEventListener("storage", function (e) {
+    if (e.key !== LKEY || demo || !e.newValue) return;
+    try { var o = JSON.parse(e.newValue); if (o && o.profile && o.months) { real = normalize(o); renderAll(false); } } catch (err) {}
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if ($("confirmModal").classList.contains("on")) { $("cfNo").click(); return; }
+    if ($("viewModal").classList.contains("on")) { $("viewClose").click(); return; }
+    if ($("evoModal").classList.contains("on")) { $("evoClose").click(); return; }
+    if (sheetOpen()) closeSheet();
+  });
+  // モーダルの外側タップで閉じる（確認と成長演出は除く）
+  $("viewModal").addEventListener("click", function (e) { if (e.target === this) $("viewClose").click(); });
+
+  // ===== 起動 =====
+  loadLocal();
+  if (location.hash === "#demo") { demoStore = seedDemo(); demo = true; }
+  renderAll(false);
+  if (demo) say("デモだよ。今日の分をつけると、次のすがたに育つよ！", "proud"); else idleTalk();
+  setInterval(function () { if ($("tab-home").classList.contains("on") && !$("sheet").classList.contains("on")) idleTalk(); }, 22000);
+  window.addEventListener("hashchange", function () { if (location.hash === "#demo" && !demo) enterDemo(); });
+  if (location.hash === "#add" && !demo) { try { history.replaceState(null, "", location.pathname); } catch (e) {} setTimeout(function () { openSheet("add"); }, 300); }
+  requestPersist();
+})();
