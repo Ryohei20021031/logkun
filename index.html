@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>ログくん｜つけるほど育つジョブログ</title>
+<title>キンカ＆ログ｜勤怠とジョブログ</title>
 <meta name="description" content="毎日の仕事の記録を15秒で。つけるほどマスコットのログくんが育つ、続けるためのジョブログアプリ。データは端末の中だけに保存されます。">
 <meta name="theme-color" content="#fdf7ee">
 <meta name="color-scheme" content="light">
@@ -11,10 +11,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="ログくん">
-<meta name="application-name" content="ログくん">
+<meta name="apple-mobile-web-app-title" content="キンカ＆ログ">
+<meta name="application-name" content="キンカ＆ログ">
 <meta property="og:type" content="website">
-<meta property="og:title" content="ログくん｜つけるほど育つジョブログ">
+<meta property="og:title" content="キンカ＆ログ｜勤怠とジョブログ">
 <meta property="og:description" content="毎日の仕事の記録を15秒で。つけるほどログくんが育ちます。">
 <meta property="og:image" content="https://ryohei20021031.github.io/logkun/icons/og.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -52,7 +52,7 @@
 </div>
 <div class="demo-bar" id="demoBar">デモ表示中（保存されません）<button type="button" id="exitDemo">自分の記録に戻る</button></div>
 <div class="app">
-  <div class="top"><h1>🌱 ログくん</h1><span class="savepill local" id="savePill">準備中…</span></div>
+  <div class="top"><h1>⏰🌱 キンカ＆ログ</h1><span class="savepill local" id="savePill">準備中…</span></div>
   <div class="hud">
     <div class="h fire"><span>🔥 連続</span><b id="hudStreak">0</b></div>
     <div class="h"><span>今週</span><b id="hudWeek">0/5</b></div>
@@ -60,8 +60,65 @@
     <div class="h"><span>すがた</span><b id="hudStage" style="font-size:13.5px;">たね</b></div>
   </div>
 
-  <!-- HOME -->
-  <section class="tabpane on" id="tab-home">
+  <!-- KINKA (きょう) -->
+  <section class="tabpane kk on" id="tab-kinka">
+    <div class="card">
+      <div class="kproto">勤怠はプロトタイプ（デモデータ・勤革時には未接続）。ジョブログは本当に記録されます</div>
+      <div class="hero" style="margin-top:10px;"><div class="kinka" id="k_kinka"></div><div class="kbubble" id="k_bubble">おはよう！</div></div>
+      <div class="clock" id="k_clock">--:--</div>
+      <div class="today">
+        <div><span>スケジュール</span><b id="k_tSched">-</b></div>
+        <div><span>出勤</span><b id="k_tIn">-</b><em id="k_tInM"></em></div>
+        <div><span>退勤</span><b id="k_tOut">-</b><em id="k_tOutM"></em></div>
+      </div>
+      <button class="punch" type="button" id="k_punchBtn">出勤する<small>1タップで打刻</small></button>
+      <div class="lkrow hide" id="k_lkRow"><span class="dot"></span>🌱 ログくん計測中<b id="k_lkTime">0:00:00</b></div>
+    </div>
+    <div class="card" id="k_alertCard">
+      <h2>⚠ 申請が必要かも</h2>
+      <p class="d">打刻とスケジュールを照らして、申請が出ていない日を出しています。</p>
+      <div id="k_alerts"></div>
+    </div>
+    <div class="card">
+      <h2>申請する</h2>
+      <div class="quick">
+        <button type="button" class="qbtn" data-open="bulk"><em>🗓</em><b>シフト申請（一括）</b><span>在宅・有休・半休も、期間分まとめて</span></button>
+        <button type="button" class="qbtn" data-open="ot"><em>🌙</em><b>時間外勤務申請</b><span>退勤打刻から自動で用意</span></button>
+        <button type="button" class="qbtn" data-open="fix"><em>✏️</em><b>打刻申請</b><span>打ち忘れ・打ち間違い</span></button>
+        <button type="button" class="qbtn" data-tabgo="log"><em>🌱</em><b>ジョブログ</b><span>ログくんで今日の分をつける</span></button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>今期の時間外</h2>
+      <p class="d" id="k_otNote"></p>
+      <div class="gauge"><i id="k_otA"></i><i class="c" id="k_otC"></i></div>
+      <div class="gl"><span>0h</span><span id="k_otVal"></span><span>45h（36協定の一般的な上限・要確認）</span></div>
+    </div>
+    <div class="card">
+      <h2>休暇の残り</h2>
+      <div class="ksum" id="k_balances"></div>
+    </div>
+  </section>
+
+  <!-- TIMECARD -->
+  <section class="tabpane kk" id="tab-tc">
+    <div class="card">
+      <div class="period"><button type="button" id="k_pPrev">‹</button><b id="k_pLabel"></b><button type="button" id="k_pNext">›</button></div>
+      <div class="ksum" id="k_pSum"></div>
+    </div>
+    <div class="card" style="padding:12px 8px;">
+      <h2 style="padding:0 6px;">日別データ</h2>
+      <p class="d" style="padding:0 6px;">「≡」から、その日の申請をすぐ出せます。残業は承認済みの分だけ計上します。</p>
+      <div style="overflow-x:auto;"><table class="tc" id="k_tcTable"></table></div>
+    </div>
+    <div class="card">
+      <h2>自分の申請</h2>
+      <ul class="klist" id="k_myReq"></ul>
+    </div>
+  </section>
+
+  <!-- HOME (ジョブ) -->
+  <section class="tabpane" id="tab-home">
     <div class="card install hide" id="installCard">
       <button class="close-x" type="button" id="installDismiss" aria-label="閉じる">×</button>
       <h2>📲 ホーム画面に追加しよう</h2>
@@ -80,7 +137,7 @@
     </div>
     <div class="card session hide" id="sessCard">
       <div class="sess-row"><span class="sess-dot"></span><div class="sess-t"><b id="sessTime">0:00:00</b><small id="sessSub">勤務中（キンカくんで出勤）</small></div>
-      <a class="mini" href="kinka.html" id="sessKinka">⏰ 退勤する</a></div>
+      <button class="mini" type="button" id="sessKinka">⏰ 退勤へ</button></div>
     </div>
     <div class="card" style="padding-top:12px;">
       <div class="stage">
@@ -110,7 +167,7 @@
       <button class="big timer" type="button" id="timerBtn">▶ 計測を開始</button>
       <p class="d" id="timerLabel" style="text-align:center;margin:8px 0 0;"></p>
       <button type="button" class="linkbtn hide" id="timerCancel" style="display:block;margin:4px auto 0;">計測を取り消す</button>
-      <a class="kinka-link" href="kinka.html">⏰ キンカくん（勤怠）をひらく</a>
+
     </div>
     <div class="card">
       <h2 id="dayTitle">今日の記録</h2>
@@ -136,19 +193,6 @@
       <p class="d" id="ratioNote" style="margin-top:6px;"></p>
       <div class="note">この内訳は、どちらが良い・悪いを示すものではありません。作業系の業務はチームを回すうえで欠かせず、減らすことが目的ではありません。自分の時間の使い方を知るための参考です。</div>
     </div>
-  </section>
-
-  <!-- ZUKAN -->
-  <section class="tabpane" id="tab-zukan">
-    <div class="card">
-      <h2>ログくん ずかん</h2>
-      <p class="d">ログくんは「記録した日数」で育ちます。時間の長さではなく、続けたことが育ちの栄養です。土日と休みにした日は、連続が途切れません。</p>
-      <div class="zukan" id="zukan"></div>
-    </div>
-  </section>
-
-  <!-- TEAM -->
-  <section class="tabpane" id="tab-team">
     <div class="card">
       <h2>仲間に報告する</h2>
       <p class="d">つけたことを報告すると続きやすくなります。コピーして、LINEやTeamsにそのまま貼れます。</p>
@@ -165,10 +209,26 @@
       <p class="d">自分たちで決めた合言葉を、ログくんがときどき言ってくれます。</p>
       <input type="text" id="mottoInput" placeholder="例：まず1件、それでいい" maxlength="40" enterkeyhint="done">
     </div>
+    <div class="card">
+      <h2>ログくん ずかん</h2>
+      <p class="d">ログくんは「記録した日数」で育ちます。時間の長さではなく、続けたことが育ちの栄養です。土日と休みにした日は、連続が途切れません。</p>
+      <div class="zukan" id="zukan"></div>
+    </div>
   </section>
+
+
 
   <!-- ADMIN -->
   <section class="tabpane" id="tab-admin">
+    <div class="kk" id="k_mgrWrap">
+    <div class="card">
+      <h2>✅ 承認待ち（勤怠）</h2>
+      <p class="d">勤革時に出ている申請を、ここから1タップで承認・却下できます。承認は勤革時の承認として記録されます。</p>
+      <ul class="klist" id="k_pending"></ul>
+      <div style="height:10px;"></div>
+      <button class="big ok" type="button" id="k_bulkOk">まとめて承認</button>
+    </div>
+  </div>
     <div class="card hide" id="projAdminCard">
       <div class="ph"><h2>案件管理</h2><div class="rowbtn" style="flex:none;"><button class="mini" type="button" id="pmBulk">まとめて登録</button><button class="mini on" type="button" id="pmNew">＋ 案件登録</button></div></div>
       <p class="d">ここで登録した案件が、全員の入力画面で選べるようになります。</p>
@@ -301,8 +361,53 @@
       <p class="d" id="aboutText">記録はすべて、お使いの端末のブラウザの中だけに保存されます。サーバーへの送信や、アクセス解析・広告はありません。オフラインでも使えます。</p>
       <p class="d" style="margin:0;">バージョン <span id="appVer"></span></p>
     </div>
+<div class="kk"><div class="card"><h2>⏰ キンカくん（勤怠）のしくみ・設定</h2><p class="d" style="margin:0;">勤怠まわりはプロトタイプです。下の設定はこの端末のデモデータにだけ効きます。</p></div>
     <div class="card">
-      <button class="mini danger" type="button" id="resetBtn" style="width:100%;">全データを削除</button>
+      <h2>役割の分け方</h2>
+      <p class="d">正式な記録はすべて勤革時に残します。キンカくんは、打刻と承認を勤革時に直接書き込み、申請は中身を用意する係です。</p>
+      <table class="ktbl">
+        <tr><th>操作</th><th>API</th><th>キンカくんでの扱い</th></tr>
+        <tr><td>出勤・退勤</td><td><span class="tag in">できる</span></td><td>キンカくんから打刻（緯度・経度つき）。勤革時の打刻として正式に残る</td></tr>
+        <tr><td>申請の承認・却下</td><td><span class="tag in">できる</span></td><td>上長がキンカくんで1タップ。勤革時の承認として正式に残る</td></tr>
+        <tr><td>申請の状況</td><td><span class="tag in">できる</span></td><td>出したか・承認されたかを自動で確認</td></tr>
+        <tr><td>シフト申請（在宅・休暇・半休を含む）</td><td><span class="tag no">作れない</span></td><td>1期間分をキンカくんでまとめて作り、勤革時のスケジュール申請（一括）で1回で出す</td></tr>
+        <tr><td>時間外勤務申請・打刻申請</td><td><span class="tag no">作れない</span></td><td>内容を用意し、勤革時で出す。出たかは自動で確認</td></tr>
+      </table>
+      <div class="knote">申請を作るAPIがあれば、シフト申請もキンカくんだけで終わります。ヒューマンテクノロジーズに予定を確認する価値があります。</div>
+    </div>
+    <div class="card">
+      <h2>操作の数（目安）</h2>
+      <p class="d">いまの勤革時の画面から数えた目安です（ログインとメニュー移動は除く）。</p>
+      <div id="k_cmp"></div>
+    </div>
+    <div class="card">
+      <h2>御社の設定（読み取った内容）</h2>
+      <table class="ktbl">
+        <tr><td style="width:36%;">締め期間</td><td>毎月16日〜翌月15日</td></tr>
+        <tr><td>所定・休憩</td><td>所定8時間、休憩1時間（13:00〜14:00）</td></tr>
+        <tr><td>打刻方法</td><td>位置(携帯)</td></tr>
+        <tr><td>残業</td><td>申請制（時間外勤務申請が承認された分だけ残業に計上）</td></tr>
+        <tr><td>パターン</td><td>基本(9-18)、A〜N、O〜R、在宅勤務（基本9-18）、継続（翌日）、海外出張、会社行事、休日出勤、各種休暇、欠勤</td></tr>
+        <tr><td>申請メッセージ</td><td>既定文「よろしくお願いいたします。」</td></tr>
+      </table>
+      <span class="lbl">未申請として知らせる目安（予定との差）</span>
+      <div class="seg" id="k_thSeg"><button type="button" data-th="1">1分〜</button><button type="button" data-th="10">10分〜</button><button type="button" data-th="15">15分〜</button><button type="button" data-th="30">30分〜</button></div>
+    </div>
+    <div class="card">
+      <h2>時刻を動かして試す</h2>
+      <p class="d">勤革時のAPIには使えない時間帯があります（8:30〜10:00、17:30〜18:30。打刻だけは使える）。</p>
+      <div class="timebar" id="k_timebar"></div>
+      <div class="win" id="k_win"></div>
+    </div>
+    <div class="card">
+      <h2>本番なら呼ぶAPI（記録）</h2>
+      <p class="d">打刻のパスは公式ドキュメントのもの、申請系のパスは仮の表記です。デモなので実際には送っていません。</p>
+      <ul class="log" id="k_log"></ul>
+    </div>
+    <div class="card"><button class="mini ng" type="button" id="k_resetBtn" style="width:100%;">デモを最初の状態に戻す</button></div>
+  </div>
+    <div class="card">
+      <button class="mini danger" type="button" id="resetBtn" style="width:100%;">ジョブログの全データを削除</button>
     </div>
   </section>
 </div>
@@ -406,7 +511,7 @@
   <div style="width:150px;height:150px;margin:0 auto;" id="dnPic"></div>
   <h3 id="dnTitle">入力完了！</h3>
   <p id="dnText"></p>
-  <a class="big" href="kinka.html" id="dnKinka" style="text-decoration:none;">⏰ キンカくんに戻る</a>
+  <button class="big" type="button" id="dnKinka">⏰ きょうの画面に戻る</button>
   <div style="height:8px;"></div>
   <button class="mini" type="button" id="dnStay" style="width:100%;">ログくんで見る</button>
 </div></div>
@@ -454,12 +559,15 @@
   <div class="rowbtn"><button class="mini" type="button" id="cfNo">やめる</button><button class="mini danger" type="button" id="cfYes">実行する</button></div>
 </div></div>
 
+<div class="kk" id="k_layer"><div class="backdrop" id="k_backdrop"></div>
+<div class="sheet" id="k_sheet"><div class="grip"></div><button class="close" type="button" id="k_closeSheet" aria-label="閉じる">×</button><div id="k_sheetBody"></div></div>
+<div class="kmodal" id="k_modal"><div class="kmbox" id="k_mbox"></div></div></div>
 <nav class="nav" aria-label="メニュー">
-  <button type="button" class="on" data-tab="home"><em aria-hidden="true">🌱</em>ホーム</button>
+  <button type="button" class="on" data-tab="kinka"><em aria-hidden="true">⏰</em>きょう</button>
+  <button type="button" data-tab="home"><em aria-hidden="true">🌱</em>ジョブ</button>
+  <button type="button" data-tab="tc"><em aria-hidden="true">🗓</em>タイムカード</button>
   <button type="button" data-tab="log"><em aria-hidden="true">📅</em>きろく</button>
-  <button type="button" data-tab="zukan"><em aria-hidden="true">📖</em>ずかん</button>
-  <button type="button" data-tab="team"><em aria-hidden="true">🙌</em>なかま</button>
-  <button type="button" data-tab="admin" class="hide" id="navAdmin"><em aria-hidden="true">🗂️</em>マスタ</button>
+  <button type="button" data-tab="admin" class="hide" id="navAdmin"><em aria-hidden="true">🗂️</em>マスタ<i class="badge hide" id="k_badge">0</i></button>
   <button type="button" data-tab="more"><em aria-hidden="true">⚙️</em>せってい</button>
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -470,5 +578,6 @@
 <script src="js/cloud.js"></script>
 <script src="js/cloud-firebase.js"></script>
 <script src="js/app.js"></script>
+<script src="js/kinka.js"></script>
 </body>
 </html>

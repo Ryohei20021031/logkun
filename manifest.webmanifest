@@ -1,7 +1,7 @@
 {
-  "name": "ログくん｜つけるほど育つジョブログ",
-  "short_name": "ログくん",
-  "description": "毎日の仕事の記録を15秒で。つけるほどログくんが育つジョブログ。",
+  "name": "キンカ＆ログ｜勤怠とジョブログ",
+  "short_name": "キンカ＆ログ",
+  "description": "出勤・退勤からジョブログまで。キンカくんとログくんがひとつになったアプリ。",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -18,7 +18,7 @@
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "今すぐ記録する", "short_name": "記録", "url": "./#add", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "ジョブを入力する", "short_name": "ジョブ", "url": "./#jobs", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "デモを見る", "short_name": "デモ", "url": "./#demo", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

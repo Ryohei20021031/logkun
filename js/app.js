@@ -31,7 +31,7 @@
   var demoStore = null;
   var demo = false;
   function S() { return demo ? demoStore : real; }
-  var APP_VERSION = "1.3.0";
+  var APP_VERSION = "2.0.0";
   var Cloud = window.LogkunCloud || null;
   var account = null;   // サインイン中の人 { email, name }
   function cloudOn() { return !!(Cloud && Cloud.enabled()); }
@@ -497,8 +497,12 @@
     $("tab-" + name).classList.add("on");
     window.scrollTo(0, 0);
     document.body.classList.toggle("wide", name === "admin");
+    document.body.classList.toggle("ktab", name === "kinka" || name === "tc");
     if (name === "admin") openAdmin();
+    if ((name === "kinka" || name === "tc" || name === "admin") && window.Kinka) window.Kinka.render();
+    if (name === "home") { renderSession(); }
   }
+  window.LKApp = { showTab: showTab, toast: function (m) { toast(m); } };
   Array.prototype.forEach.call(navBtns, function (b) { b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); buzz(8); }); });
 
   // ===== 入力シート =====
@@ -1585,9 +1589,14 @@
   function checkFinish() {
     if (!ready()) return;
     var b = bridge(), f = b.finish;
-    if (f && !f.done && !$("qSheet").classList.contains("on")) { openQuick({ date: f.date, workMin: f.workMin, inMin: f.inMin, outMin: f.outMin, from: "kinka" }); wantJobs = false; return; }
-    if (wantJobs) { wantJobs = false; openQuick({}); }
+    if (f && !f.done && !$("qSheet").classList.contains("on")) { showTab("home"); openQuick({ date: f.date, workMin: f.workMin, inMin: f.inMin, outMin: f.outMin, from: "kinka" }); wantJobs = false; return; }
+    if (wantJobs) { wantJobs = false; showTab("home"); openQuick({}); }
   }
+
+  window.addEventListener("kinka:session", function () { renderSession(); });
+  window.addEventListener("kinka:finish", function () { renderSession(); if (!ready()) { toast("先にログインしてください"); return; } checkFinish(); });
+  window.addEventListener("kinka:jobs", function () { if (!ready()) return; showTab("home"); openQuick({}); });
+  $("sessKinka").addEventListener("click", function () { showTab("kinka"); });
 
   // ===== 定型ジョブ（1タップで時間を足す） =====
   var Q = null, presetLabelAuto = true, presetReturn = false;
@@ -1719,11 +1728,12 @@
     $("dnPic").innerHTML = mascotSVG(stageIndex(recordDays()), "happy");
     $("dnText").textContent = hLab(tot) + "h（" + made + "件）を記録しました。" + (diff > 0 ? "勤務時間より " + hLab(diff) + "h 少なめです。" : diff < 0 ? "勤務時間より " + hLab(-diff) + "h 多めです。" : "") + "おつかれさまでした！";
     $("dnKinka").classList.toggle("hide", !fromKinka);
-    $("dnStay").textContent = fromKinka ? "ログくんで見る" : "とじる";
+    $("dnStay").textContent = fromKinka ? "ジョブの記録を見る" : "とじる";
     $("doneModal").classList.add("on");
     Q = null;
   });
   $("dnStay").addEventListener("click", function () { $("doneModal").classList.remove("on"); checkEvolve(); });
+  $("dnKinka").addEventListener("click", function () { $("doneModal").classList.remove("on"); showTab("kinka"); window.dispatchEvent(new CustomEvent("logkun:jobsdone")); });
   // --- 定型ジョブの編集
   function openPresets() { renderPresets(); $("presetModal").classList.add("on"); }
   function renderPresets() {
@@ -1751,6 +1761,8 @@
 
   // ===== 起動 =====
   if (location.hash === "#demo") { demoStore = seedDemo(); demo = true; }
+  document.body.classList.add("ktab");
+  if (demo) setTimeout(function () { showTab("home"); }, 0);
   if (cloudOn()) { applyMaster(); startCloud(); }
   else loadLocal();
   renderAll(false);
@@ -1758,6 +1770,7 @@
   setInterval(function () { if ($("tab-home").classList.contains("on") && !$("sheet").classList.contains("on")) idleTalk(); }, 22000);
   window.addEventListener("hashchange", function () { if (location.hash === "#demo" && !demo) enterDemo(); });
   if (!cloudOn() && !demo) setTimeout(checkFinish, 400);
+  if (location.hash === "#kinka") { try { history.replaceState(null, "", location.pathname); } catch (e) {} }
   if (location.hash === "#jobs") { wantJobs = true; try { history.replaceState(null, "", location.pathname); } catch (e) {} if (!cloudOn()) setTimeout(checkFinish, 450); }
   if (location.hash === "#add" && !demo) { try { history.replaceState(null, "", location.pathname); } catch (e) {} setTimeout(function () { openSheet("add"); }, 300); }
   requestPersist();
