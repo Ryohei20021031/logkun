@@ -1,11 +1,14 @@
 /* ログくん Service Worker：アプリ本体をキャッシュしてオフラインでも開けるようにする */
-var VERSION = "logkun-v1.1.0";
+var VERSION = "logkun-v1.2.0";
 var ASSETS = [
   "./",
   "./index.html",
   "./css/app.css",
   "./js/config.js",
   "./js/cloud.js",
+  "./js/cloud-firebase.js",
+  "./js/vendor/firebase-app-compat.js",
+  "./js/vendor/firebase-auth-compat.js",
   "./js/app.js",
   "./js/vendor/msal-browser.min.js",
   "./manifest.webmanifest",

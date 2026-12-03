@@ -15,7 +15,7 @@
   var ENTRY_FIELDS = "Title,WorkDate,Category,Kind,Hours,Project,Client,Assign,Memo,UserName,UserEmail,Source";
 
   function err(code, msg) { var e = new Error(msg || code); e.code = code; return e; }
-  function enabled() { return !!window.LOGKUN_AUTH_OVERRIDE || !!(C.tenantId && C.clientId && C.siteUrl); }
+  function enabled() { return (!C.backend || C.backend === "m365") && (!!window.LOGKUN_AUTH_OVERRIDE || !!(C.tenantId && C.clientId && C.siteUrl)); }
   function q(s) { return String(s).replace(/'/g, "''"); }
 
   // ===== サインイン =====
@@ -228,5 +228,7 @@
       }).then(function () { return api.check(); }).then(function () { return made; });
     }
   };
-  window.LogkunCloud = api;
+  api.features = { passwordAuth: false, projectRegistry: false, users: false, setupLists: true };
+  api.admins = function () { return (C.admins || []).filter(Boolean); };
+  if (enabled() || !window.LogkunCloud) window.LogkunCloud = api;
 })();

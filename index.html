@@ -33,6 +33,20 @@
     <p class="gate-sub">つけるほど育つジョブログ</p>
     <p class="d" id="gateMsg">会社の Microsoft アカウント（メールアドレスとパスワード）でサインインしてください。</p>
     <button class="big" type="button" id="signInBtn">Microsoft でサインイン</button>
+    <form id="pwForm" class="hide" autocomplete="on" novalidate>
+      <div class="seg" id="gateMode" style="margin-bottom:4px;"><button type="button" data-m="login" class="on">ログイン</button><button type="button" data-m="signup">はじめて使う（登録）</button></div>
+      <div id="gNameRow" class="hide">
+        <label class="lbl" for="gName">なまえ（集計に出る名前）</label>
+        <input type="text" id="gName" placeholder="例：山田 花子" maxlength="30" autocomplete="name" enterkeyhint="next">
+      </div>
+      <label class="lbl" for="gEmail">会社のメールアドレス</label>
+      <div class="mailrow"><input type="email" id="gEmail" placeholder="yamada" autocomplete="username" autocapitalize="off" spellcheck="false" enterkeyhint="next"><span id="gDomain" class="hide"></span></div>
+      <label class="lbl" for="gPass">パスワード<span id="gPassNote">（8文字以上）</span></label>
+      <div class="passrow"><input type="password" id="gPass" autocomplete="current-password" enterkeyhint="go"><button type="button" class="eye" id="gEye" aria-label="パスワードを表示">👁</button></div>
+      <p class="gerr" id="gErr" role="alert"></p>
+      <button class="big" type="submit" id="pwGo">ログイン</button>
+      <button class="linkbtn" type="button" id="pwReset" style="margin-top:10px;">パスワードを忘れた</button>
+    </form>
     <button class="linkbtn" type="button" id="gateDemo" style="margin-top:14px;">サインインせずにデモを見る</button>
   </div>
 </div>
@@ -148,6 +162,16 @@
 
   <!-- ADMIN -->
   <section class="tabpane" id="tab-admin">
+    <div class="card hide" id="projAdminCard">
+      <div class="ph"><h2>案件管理</h2><div class="rowbtn" style="flex:none;"><button class="mini" type="button" id="pmBulk">まとめて登録</button><button class="mini on" type="button" id="pmNew">＋ 案件登録</button></div></div>
+      <p class="d">ここで登録した案件が、全員の入力画面で選べるようになります。</p>
+      <div class="two" style="align-items:center;">
+        <div><input type="search" id="paSearch" placeholder="🔍 さがす" aria-label="案件をさがす"></div>
+        <div style="flex:none;"><div class="seg" id="paType"><button type="button" data-v="" class="on">すべて</button><button type="button" data-v="client">客先</button><button type="button" data-v="internal">社内</button><button type="button" data-v="company">全社</button></div></div>
+      </div>
+      <p class="d" id="paCount" style="margin:8px 0 4px;"></p>
+      <div class="tblwrap"><table class="tbl ptbl" id="paTable"></table></div>
+    </div>
     <div class="card">
       <h2>全員の記録を集計</h2>
       <p class="d">SharePoint に集まった全員の記録を月ごとに集計します。</p>
@@ -169,19 +193,35 @@
       <p class="d" id="admStatus" style="margin:10px 0 0;"></p>
     </div>
     <div class="card">
-      <h2>業務区分・案件名を配る</h2>
+      <h2 id="mTitle">業務区分・案件名を配る</h2>
       <p class="d">1行に1つずつ書きます。保存すると、全員の入力画面の選択肢がこの内容になります（すでにある記録は変わりません）。</p>
       <label class="lbl" for="mSaku">作（作業系）の業務区分</label>
       <textarea id="mSaku" rows="7"></textarea>
       <label class="lbl" for="mSou">創（価値創出系）の業務区分</label>
       <textarea id="mSou" rows="5"></textarea>
-      <label class="lbl" for="mProj">案件名</label>
-      <textarea id="mProj" rows="6" placeholder="例：A社 春キャンペーン"></textarea>
+      <div id="mProjRow">
+        <label class="lbl" for="mProj">案件名</label>
+        <textarea id="mProj" rows="6" placeholder="例：A社 春キャンペーン"></textarea>
+      </div>
       <div style="height:12px;"></div>
       <button class="big" type="button" id="mSave">保存して全員に配る</button>
       <p class="d" id="mStatus" style="margin:8px 0 0;"></p>
     </div>
-    <div class="card">
+    <div class="card hide" id="adminSlotsCard">
+      <h2>権限者（3枠）</h2>
+      <p class="d">案件の登録と、全員の記録の集計ができる人です。</p>
+      <ol class="slots" id="adminSlots"></ol>
+      <p class="d" style="margin:6px 0 0;">変更するときは js/config.js の admins と、Firestore のルールの両方を書き換えます（下の「ルールをコピー」で最新のルールが作れます）。</p>
+    </div>
+    <div class="card hide" id="rulesCard">
+      <h2>Firestore のルール</h2>
+      <p class="d" id="rulesNote">会社のドメインと権限者に合わせたルールを作ります。Firebase コンソールの「Firestore Database → ルール」に貼り付けて「公開」してください。</p>
+      <button class="mini" type="button" id="rulesCopy" style="width:100%;">ルールをコピー</button>
+      <div style="height:8px;"></div>
+      <button class="mini" type="button" id="fbCheck" style="width:100%;">接続を確認</button>
+      <p class="d" id="fbStatus" style="margin:8px 0 0;white-space:pre-line;"></p>
+    </div>
+    <div class="card" id="setupCard">
       <h2>初期設定</h2>
       <p class="d">最初に1回だけ、SharePoint サイトに記録用のリストを作ります。作ったあとの権限設定は手順書（docs/SETUP-M365.md）を見てください。</p>
       <div class="rowbtn">
@@ -289,9 +329,21 @@
       <button type="button" class="mini" id="hourPlus" aria-label="15分ふやす">＋15分</button>
     </div>
   </div>
-  <label class="lbl" for="projInput">案件名<em>集計に必要</em></label>
-  <div class="chips" id="projChips" style="margin-bottom:7px;"></div>
-  <input type="text" id="projInput" placeholder="例：A社 春キャンペーン／社内 定例" maxlength="40" enterkeyhint="next">
+  <label class="lbl" for="projInput" id="projLbl">案件名<em>集計に必要</em></label>
+  <div id="freeProj">
+    <div class="chips" id="projChips" style="margin-bottom:7px;"></div>
+    <input type="text" id="projInput" placeholder="例：A社 春キャンペーン／社内 定例" maxlength="40" enterkeyhint="next">
+  </div>
+  <div id="picker" class="hide">
+    <button type="button" class="picked" id="pickSel"></button>
+    <div id="pickBody">
+      <div class="ptabs" id="pickTabs" role="tablist">
+        <button type="button" data-t="recent">よく使う</button><button type="button" data-t="client">クライアント</button><button type="button" data-t="internal">社内</button><button type="button" data-t="company">全社</button>
+      </div>
+      <input type="search" id="pickSearch" placeholder="🔍 案件名・クライアント名でさがす" enterkeyhint="search" aria-label="案件をさがす">
+      <div class="plist" id="pickList"></div>
+    </div>
+  </div>
   <div class="two" style="margin-top:10px;">
     <div><span class="lbl" style="margin-top:0;">相手</span><div class="seg" id="segClient"><button type="button" data-v="社内">社内</button><button type="button" data-v="クライアント">クライアント</button></div></div>
     <div><span class="lbl" style="margin-top:0;">所属</span><div class="seg" id="segAssign"><button type="button" data-v="本属">本属</button><button type="button" data-v="兼務">兼務</button></div></div>
@@ -315,6 +367,33 @@
   <h3 id="viewTitle"></h3><p id="viewDesc"></p>
   <button class="mini" type="button" id="viewClose" style="width:100%;">とじる</button>
 </div></div>
+<div class="modal" id="projModal" role="dialog" aria-modal="true" aria-labelledby="pmHead"><div class="mbox wide">
+  <h3 id="pmHead">案件登録</h3>
+  <div class="rule"><b>＜案件名ルール＞</b>
+    <span><em>① ≪全社≫_（固定案件名）</em>：全社共通業務</span>
+    <span><em>② 『社内』_（固定案件名）</em>：社内案件・プロジェクト</span>
+    <span><em>③ 【クライアント・取引先】_（部署・ブランド／カテゴリー名）_（案件名）</em></span>
+  </div>
+  <span class="lbl" style="text-align:left;">種類</span>
+  <div class="seg" id="pmType"><button type="button" data-v="client" class="on">③ クライアント</button><button type="button" data-v="internal">② 社内</button><button type="button" data-v="company">① 全社</button></div>
+  <div id="pmClientRow">
+    <label class="lbl" for="pmClient" style="text-align:left;">クライアント・取引先<em>必須</em></label>
+    <input type="text" id="pmClient" list="pmClients" maxlength="30" placeholder="例：SEJ"><datalist id="pmClients"></datalist>
+    <label class="lbl" for="pmDept" style="text-align:left;">部署・ブランド／カテゴリー名（なくてもOK）</label>
+    <input type="text" id="pmDept" maxlength="30" placeholder="例：マーケ戦略">
+  </div>
+  <label class="lbl" for="pmTitleIn" style="text-align:left;" id="pmTitleLbl">案件名<em>必須</em></label>
+  <input type="text" id="pmTitleIn" maxlength="40" placeholder="例：SNS分析">
+  <div class="preview">登録される名前<b id="pmPreview">—</b></div>
+  <div class="rowbtn"><button class="mini" type="button" id="pmCancel">キャンセル</button><button class="mini on" type="button" id="pmSave">登録</button></div>
+</div></div>
+<div class="modal" id="bulkModal" role="dialog" aria-modal="true" aria-labelledby="bkHead"><div class="mbox wide">
+  <h3 id="bkHead">まとめて登録</h3>
+  <p style="text-align:left;">いまの案件一覧を1行に1件ずつ貼り付けてください。≪全社≫・『社内』・【クライアント】の形から自動で振り分けます。すでにある案件は飛ばします。</p>
+  <textarea id="bkText" rows="9" placeholder="【SEJ】_マーケ戦略_SNS分析&#10;『社内』_販促創研コラム&#10;≪全社≫_全社会議"></textarea>
+  <p class="d" id="bkPreview" style="text-align:left;margin:8px 0 12px;"></p>
+  <div class="rowbtn"><button class="mini" type="button" id="bkCancel">キャンセル</button><button class="mini on" type="button" id="bkGo">登録</button></div>
+</div></div>
 <div class="modal" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="cfTitle"><div class="mbox">
   <h3 id="cfTitle">確認</h3><p id="cfText"></p>
   <div class="rowbtn"><button class="mini" type="button" id="cfNo">やめる</button><button class="mini danger" type="button" id="cfYes">実行する</button></div>
@@ -334,6 +413,7 @@
 
 <script src="js/config.js"></script>
 <script src="js/cloud.js"></script>
+<script src="js/cloud-firebase.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

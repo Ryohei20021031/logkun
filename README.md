@@ -25,22 +25,33 @@ iPhone・Android のブラウザで動き、ホーム画面に追加するとア
 
 iPhone の Safari は、しばらく開かないサイトのデータを消すことがあります。ホーム画面に追加して使い、ときどきバックアップしてください。
 
-## 2つの使い方
+## 3つの使い方
 
-| | 端末だけ版（初期状態） | チーム共有版（Microsoft 365） |
-| --- | --- | --- |
-| サインイン | なし | 会社の Microsoft アカウント |
-| 記録の保存先 | 端末のブラウザの中だけ | SharePoint リスト（端末にも一時保存） |
-| 別の端末 | バックアップで引っ越し | 自動で同じ記録が出る |
-| マスタ（管理者） | なし | 全員の集計・CSV、業務区分と案件名の配布 |
+| | 端末だけ版（初期状態） | チーム版：Firebase（おすすめ） | チーム版：Microsoft 365 |
+| --- | --- | --- | --- |
+| ログイン | なし | 会社メール＋パスワードで登録（@以降は固定） | 会社の Microsoft アカウント |
+| 記録の保存先 | 端末のブラウザの中だけ | Cloud Firestore | SharePoint リスト |
+| PCとスマホの同期 | バックアップで引っ越し | 自動 | 自動 |
+| 権限者 | なし | 3枠：案件登録・全員の集計・業務区分 | 全員の集計・業務区分と案件名 |
+| 準備 | 不要 | Firebase を作るだけ（IT不要） | 社内ITの設定が必要 |
 
-`js/config.js` が空なら端末だけ版、値を入れるとチーム共有版になります。
-共有版の設定手順は **[docs/SETUP-M365.md](docs/SETUP-M365.md)** を見てください。
+`js/config.js` の `backend` と各項目で切り替えます。手順は
+**[docs/SETUP-FIREBASE.md](docs/SETUP-FIREBASE.md)**（Firebase）／[docs/SETUP-M365.md](docs/SETUP-M365.md)（Microsoft 365）。
+
+## 入力をラクにする工夫
+
+- 案件は権限者が登録したものから選ぶ（よく使う／クライアント／社内／全社のタブ＋検索）
+- 案件を選ぶと「相手」が自動で決まる（【クライアント】→クライアント、『社内』≪全社≫→社内）
+- 業務区分で「クライアント対応」を選ぶと、相手が自動でクライアントに
+- 「所属（本属／兼務）」は案件ごとに前回の選択を覚える
+- 前回の案件・区分を最初から選んだ状態で開く／記録の「＋同じ」で同じ内容をもう一度
+- 時間は 0.25h〜3h のボタンと ±15分
 
 ## データとプライバシー
 
 - 端末だけ版：記録はすべて端末のブラウザ（localStorage）の中だけ。サーバー送信・アクセス解析・広告はありません
-- チーム共有版：記録は会社の SharePoint に保存。メンバーに見えるのは自分の記録だけで、全員分を見られるのはマスタ管理者だけです（SharePoint のアイテムレベル権限による）
+- Firebase 版：記録は Firestore に保存。使う人に見えるのは自分の記録だけ、全員分を見られるのは権限者だけ（Firestore のルールによる）
+- Microsoft 365 版：記録は会社の SharePoint に保存。メンバーに見えるのは自分の記録だけで、全員分を見られるのはマスタ管理者だけです（SharePoint のアイテムレベル権限による）
 
 ## 構成
 
@@ -49,8 +60,10 @@ index.html             画面
 css/app.css            見た目
 js/app.js              アプリ本体（ビルド不要）
 js/config.js           接続設定（空なら端末だけ版）
+js/cloud-firebase.js   Firebase（ログイン・Firestore）との接続
 js/cloud.js            Microsoft 365（SharePoint / Graph）との接続
-js/vendor/             MSAL.js（Microsoft サインイン、MIT）
+js/vendor/             Firebase Auth（Apache-2.0）・MSAL.js（MIT）
+docs/SETUP-FIREBASE.md チーム版（Firebase）の設定手順
 docs/SETUP-M365.md     チーム共有版の設定手順
 sw.js                  Service Worker（オフライン用キャッシュ）
 manifest.webmanifest   PWA 設定

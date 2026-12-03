@@ -24,14 +24,14 @@
   function blankProfile() {
     return { name: "", goal: 6, motto: "", badges: {}, offDays: {}, timer: null,
       last: { cat: SAKU[0], project: "", client: "社内", assign: "本属" }, projects: [],
-      seenStage: 0, shareCount: 0, lastBackupAt: 0, nudgeAt: 0, installDismissed: 0, updatedAt: 0 };
+      seenStage: 0, shareCount: 0, lastBackupAt: 0, nudgeAt: 0, installDismissed: 0, projAssign: {}, updatedAt: 0 };
   }
   function blankStore() { return { profile: blankProfile(), months: {}, tombs: [], master: null, profileSp: null, pDirty: false }; }
   var real = blankStore();
   var demoStore = null;
   var demo = false;
   function S() { return demo ? demoStore : real; }
-  var APP_VERSION = "1.1.0";
+  var APP_VERSION = "1.2.0";
   var Cloud = window.LogkunCloud || null;
   var account = null;   // サインイン中の人 { email, name }
   function cloudOn() { return !!(Cloud && Cloud.enabled()); }
@@ -385,6 +385,7 @@
     return '<li><i class="dot' + (kindOf(e) ? " sou" : "") + '"></i><span class="h">' + hLab(e.hours) + 'h</span>' +
       '<button type="button" class="c" data-edit="' + e.id + '">' + (withDate ? shortDate(e.date) + " " : "") + esc(e.cat) +
       '<span class="m">' + esc([e.project, e.client, e.assign].filter(Boolean).join("・")) + (e.memo ? "｜" + esc(e.memo) : "") + "</span></button>" +
+      '<button type="button" class="again" data-again="' + e.id + '" aria-label="同じ内容で今日もう一度記録">＋同じ</button>' +
       '<button type="button" class="ed" data-edit="' + e.id + '">直す</button></li>';
   }
   function renderDayList() {
@@ -471,7 +472,7 @@
   }
   function renderSettings() {
     var p = S().profile;
-    $("nameInput").disabled = !!(account && !demo);
+    $("nameInput").disabled = !!(account && !demo && !(Cloud.features && Cloud.features.passwordAuth));
     if (document.activeElement !== $("nameInput")) $("nameInput").value = p.name || "";
     if (document.activeElement !== $("goalInput")) $("goalInput").value = p.goal;
     if (document.activeElement !== $("mottoInput")) $("mottoInput").value = p.motto || "";
@@ -494,16 +495,20 @@
     Array.prototype.forEach.call(document.querySelectorAll(".tabpane"), function (p) { p.classList.remove("on"); });
     $("tab-" + name).classList.add("on");
     window.scrollTo(0, 0);
+    document.body.classList.toggle("wide", name === "admin");
     if (name === "admin") openAdmin();
   }
   Array.prototype.forEach.call(navBtns, function (b) { b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); buzz(8); }); });
 
   // ===== 入力シート =====
-  var form = { mode: "add", id: null, date: today(), cat: SAKU[0], kind: "作", hours: 1, project: "", client: "社内", assign: "本属", memo: "" };
+  var form = { mode: "add", id: null, projectId: "", pickOpen: false, date: today(), cat: SAKU[0], kind: "作", hours: 1, project: "", client: "社内", assign: "本属", memo: "" };
   function openSheet(mode, entry, date) {
     var p = S().profile;
-    form.mode = mode; form.id = entry ? entry.id : null;
-    if (entry) { form.date = entry.date; form.cat = entry.cat; form.kind = kindOf(entry) ? "創" : "作"; form.hours = entry.hours; form.project = entry.project || ""; form.client = entry.client || "社内"; form.assign = entry.assign || "本属"; form.memo = entry.memo || ""; }
+    var again = mode === "again"; if (again) mode = "add";
+    form.mode = mode; form.id = entry && !again ? entry.id : null;
+    form.projectId = entry ? entry.projectId || "" : p.last.projectId || "";
+    if (again) { form.date = date || today(); form.cat = entry.cat; form.kind = kindOf(entry) ? "創" : "作"; form.hours = entry.hours; form.project = entry.project || ""; form.client = entry.client || "社内"; form.assign = entry.assign || "本属"; form.memo = entry.memo || ""; }
+    else if (entry) { form.date = entry.date; form.cat = entry.cat; form.kind = kindOf(entry) ? "創" : "作"; form.hours = entry.hours; form.project = entry.project || ""; form.client = entry.client || "社内"; form.assign = entry.assign || "本属"; form.memo = entry.memo || ""; }
     else { form.date = date || selectedDate; form.cat = (SAKU.indexOf(p.last.cat) !== -1 || SOU.indexOf(p.last.cat) !== -1) ? p.last.cat : SAKU[0]; form.kind = isSou(form.cat) ? "創" : "作"; form.hours = 1; form.project = p.last.project || ""; form.client = p.last.client || "社内"; form.assign = p.last.assign || "本属"; form.memo = ""; }
     $("sheetTitle").textContent = mode === "edit" ? "記録を直す" : mode === "timer" ? "何を計測する？" : "記録を追加";
     $("addBtn").textContent = mode === "edit" ? "この内容で更新する" : mode === "timer" ? "▶ この内容で計測を始める" : "この内容で記録する";
@@ -512,6 +517,7 @@
     $("hourBlock").classList.toggle("hide", mode === "timer");
     $("dateInput").value = form.date; $("dateInput").max = today();
     $("projInput").value = form.project; $("memoInput").value = form.memo;
+    syncPickedProject(); form.pickOpen = registryOn() && !form.project; pickTab = recentProjects().length ? "recent" : "client"; $("pickSearch").value = "";
     renderCats(); renderHourChips(); renderProj(); renderSegs(); renderOff();
     $("backdrop").classList.add("on"); $("sheet").classList.add("on"); $("sheet").setAttribute("aria-hidden", "false");
     $("sheet").scrollTop = 0; document.body.classList.add("locked");
@@ -546,6 +552,10 @@
     return m.concat(mine.filter(function (x) { return m.indexOf(x) === -1; }).slice(0, 3));
   }
   function renderProj() {
+    var reg = registryOn();
+    $("freeProj").classList.toggle("hide", reg); $("picker").classList.toggle("hide", !reg);
+    $("projLbl").setAttribute("for", reg ? "pickSearch" : "projInput");
+    if (reg) { renderPicker(); return; }
     var ps = projList();
     $("projChips").innerHTML = ps.map(function (p) { return '<button type="button" class="chip p' + (p === form.project ? " on" : "") + '" data-proj="' + esc(p) + '">' + esc(p) + "</button>"; }).join("");
     $("projChips").style.display = ps.length ? "" : "none";
@@ -561,7 +571,70 @@
     $("offBtn").classList.toggle("on", off);
     $("offBtn").style.display = wk ? "none" : "";
   }
-  function onCat(e) { var b = e.target.closest("[data-cat]"); if (!b) return; form.cat = b.getAttribute("data-cat"); form.kind = b.classList.contains("sou") ? "創" : "作"; renderCats(); buzz(8); }
+
+  // ===== 案件の選択（登録された案件から選ぶ） =====
+  var pickTab = "recent";
+  var TYPE_LAB = { client: "客先", internal: "社内", company: "全社" };
+  function registryOn() { return !!(!demo && account && Cloud && Cloud.features && Cloud.features.projectRegistry && real.master && (real.master.projects || []).some(function (p) { return p.active !== false; })); }
+  function activeProjects() { return ((real.master && real.master.projects) || []).filter(function (p) { return p.active !== false; }); }
+  function projByName(n) { var hit = null; ((real.master && real.master.projects) || []).forEach(function (p) { if (p.name === n) hit = p; }); return hit; }
+  function syncPickedProject() {
+    if (!registryOn() || !form.project) return;
+    var p = projByName(form.project);
+    if (p) { form.projectId = p.id; if (p.active === false && form.mode === "add") { form.project = ""; form.projectId = ""; } }
+    else if (form.mode === "add") { form.project = ""; form.projectId = ""; }
+  }
+  function recentProjects() {
+    var act = {}, cnt = {}, lastUse = {}, since = dstr(addDays(new Date(), -60));
+    activeProjects().forEach(function (p) { act[p.name] = p; });
+    allEntries().forEach(function (e) { if (!act[e.project] || e.date < since) return; cnt[e.project] = (cnt[e.project] || 0) + 1; lastUse[e.project] = Math.max(lastUse[e.project] || 0, e.createdAt || 0); });
+    (S().profile.projects || []).forEach(function (n, i) { if (act[n]) cnt[n] = (cnt[n] || 0) + 0.5 + (8 - i) * 0.01; });
+    return Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a] || lastUse[b] - lastUse[a]; }).slice(0, 8).map(function (n) { return act[n]; });
+  }
+  function pickBtn(p) { return '<button type="button" data-pid="' + esc(p.id) + '"' + (p.name === form.project ? ' class="on"' : "") + ">" + esc(p.name) + "</button>"; }
+  function renderPicker() {
+    var sel = form.project ? projByName(form.project) : null;
+    $("pickSel").className = "picked" + (form.project ? " has" : "");
+    $("pickSel").innerHTML = form.project
+      ? '<span class="tp ' + (sel ? sel.type : "") + '">' + (sel ? TYPE_LAB[sel.type] : "—") + "</span><span>" + esc(form.project) + '</span><span class="chg">' + (form.pickOpen ? "とじる" : "変更") + "</span>"
+      : '<span style="color:var(--sub);font-weight:700;">下から案件を選んでください</span>';
+    $("pickBody").classList.toggle("hide", !form.pickOpen);
+    if (!form.pickOpen) return;
+    Array.prototype.forEach.call($("pickTabs").children, function (b) { b.classList.toggle("on", b.getAttribute("data-t") === pickTab && !$("pickSearch").value.trim()); });
+    var q = $("pickSearch").value.trim().toLowerCase(), list, html = "";
+    if (q) {
+      list = activeProjects().filter(function (p) { return (p.name + " " + (p.client || "") + " " + (p.dept || "")).toLowerCase().indexOf(q) !== -1; });
+      html = list.length ? list.map(pickBtn).join("") : '<div class="none">見つかりません。一覧にない案件は、権限者に登録を頼んでください。</div>';
+    } else if (pickTab === "recent") {
+      list = recentProjects();
+      html = list.length ? list.map(pickBtn).join("") : '<div class="none">まだありません。記録すると、よく使う案件がここに並びます。</div>';
+    } else if (pickTab === "client") {
+      var groups = {};
+      activeProjects().filter(function (p) { return p.type === "client"; }).forEach(function (p) { (groups[p.client] = groups[p.client] || []).push(p); });
+      var ks = Object.keys(groups).sort();
+      html = ks.length ? ks.map(function (k) { return '<div class="pg">' + esc(k) + "</div>" + groups[k].map(pickBtn).join(""); }).join("") : '<div class="none">クライアントの案件はまだありません。</div>';
+    } else {
+      list = activeProjects().filter(function (p) { return p.type === pickTab; });
+      html = list.length ? list.map(pickBtn).join("") : '<div class="none">まだありません。</div>';
+    }
+    $("pickList").innerHTML = html;
+  }
+  function flashSeg(id) { var el = $(id); el.style.transition = "box-shadow .2s"; el.style.boxShadow = "0 0 0 3px #b6ddc9"; setTimeout(function () { el.style.boxShadow = ""; }, 700); }
+  function chooseProject(p) {
+    form.project = p.name; form.projectId = p.id; form.pickOpen = false;
+    var cl = p.type === "client" ? "クライアント" : "社内", changed = false;
+    if (form.client !== cl) { form.client = cl; changed = true; }
+    var pa = S().profile.projAssign || {};
+    if (pa[p.name] && pa[p.name] !== form.assign) { form.assign = pa[p.name]; changed = true; }
+    renderPicker(); renderSegs(); buzz(8);
+    if (changed) { flashSeg("segClient"); flashSeg("segAssign"); }
+  }
+  $("pickSel").addEventListener("click", function () { form.pickOpen = !form.pickOpen; renderPicker(); if (form.pickOpen) setTimeout(function () { $("pickList").scrollTop = 0; }, 0); });
+  $("pickTabs").addEventListener("click", function (e) { var b = e.target.closest("[data-t]"); if (!b) return; pickTab = b.getAttribute("data-t"); $("pickSearch").value = ""; renderPicker(); buzz(6); });
+  $("pickSearch").addEventListener("input", renderPicker);
+  $("pickList").addEventListener("click", function (e) { var b = e.target.closest("[data-pid]"); if (!b) return; var id = b.getAttribute("data-pid"); activeProjects().forEach(function (p) { if (p.id === id) chooseProject(p); }); });
+  function onCat(e) { var b = e.target.closest("[data-cat]"); if (!b) return; form.cat = b.getAttribute("data-cat"); form.kind = b.classList.contains("sou") ? "創" : "作";
+    if (form.cat === "クライアント対応" && form.client !== "クライアント") { form.client = "クライアント"; renderSegs(); flashSeg("segClient"); } renderCats(); buzz(8); }
   $("catSaku").addEventListener("click", onCat); $("catSou").addEventListener("click", onCat);
   $("hourChips").addEventListener("click", function (e) { var b = e.target.closest("[data-h]"); if (!b) return; form.hours = parseFloat(b.getAttribute("data-h")); renderHourChips(); buzz(8); });
   $("hourInput").addEventListener("input", function () { var v = parseFloat(this.value); if (v > 0) { form.hours = v; Array.prototype.forEach.call(document.querySelectorAll("#hourChips .chip"), function (c) { c.classList.toggle("on", parseFloat(c.getAttribute("data-h")) === v); }); } });
@@ -604,11 +677,14 @@
   }
   $("addBtn").addEventListener("click", function () {
     var p = S().profile;
-    form.project = $("projInput").value.trim(); form.memo = $("memoInput").value.trim();
-    p.last = { cat: form.cat, project: form.project, client: form.client, assign: form.assign };
+    if (!registryOn()) { form.project = $("projInput").value.trim(); form.projectId = ""; }
+    form.memo = $("memoInput").value.trim();
+    if (registryOn() && !form.project && form.mode !== "timer") { toast("案件を選んでください"); form.pickOpen = true; renderPicker(); $("picker").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    p.last = { cat: form.cat, project: form.project, projectId: form.projectId, client: form.client, assign: form.assign };
     rememberProject(form.project);
+    if (form.project) { p.projAssign = p.projAssign || {}; p.projAssign[form.project] = form.assign; var ks = Object.keys(p.projAssign); if (ks.length > 60) delete p.projAssign[ks[0]]; }
     if (form.mode === "timer") {
-      p.timer = { start: Date.now(), cat: form.cat, kind: form.kind, project: form.project, client: form.client, assign: form.assign, memo: form.memo };
+      p.timer = { start: Date.now(), cat: form.cat, kind: form.kind, project: form.project, projectId: form.projectId, client: form.client, assign: form.assign, memo: form.memo };
       touchProfile(); commit(); closeSheet(); timerTick();
       say("計測を始めたよ。終わったら止めてね！", "idle", true); buzz();
       return;
@@ -621,12 +697,12 @@
       var hit = findEntry(form.id); if (!hit) { closeSheet(); return; }
       var e = hit.e;
       S().months[hit.k].entries.splice(hit.i, 1); touchMonth(hit.k);
-      var ne = Object.assign({}, e, { date: form.date, cat: form.cat, kind: form.kind, hours: hours, project: form.project, client: form.client, assign: form.assign, memo: form.memo, updatedAt: Date.now(), _d: 1 });
+      var ne = Object.assign({}, e, { date: form.date, cat: form.cat, kind: form.kind, hours: hours, project: form.project, projectId: form.projectId, client: form.client, assign: form.assign, memo: form.memo, updatedAt: Date.now(), _d: 1 });
       var k2 = putEntry(S(), ne); touchMonth(k2);
       touchProfile(); commit(); closeSheet(); selectedDate = form.date; renderAll(true); checkEvolve();
       toast("記録を更新しました"); return;
     }
-    var ent = { _d: 1, id: uid(), date: form.date, cat: form.cat, kind: form.kind, hours: hours, project: form.project, client: form.client, assign: form.assign, memo: form.memo, backfill: form.date !== today(), createdAt: Date.now(), updatedAt: Date.now() };
+    var ent = { _d: 1, id: uid(), date: form.date, cat: form.cat, kind: form.kind, hours: hours, project: form.project, projectId: form.projectId, client: form.client, assign: form.assign, memo: form.memo, backfill: form.date !== today(), createdAt: Date.now(), updatedAt: Date.now() };
     var k = putEntry(S(), ent); touchMonth(k); touchProfile(); commit();
     if (!demo && !storeState.persisted) requestPersist();
     closeSheet(); selectedDate = form.date; renderAll(true); buzz([10, 30, 10]);
@@ -650,7 +726,10 @@
       closeSheet(); renderAll(false); toast("1件削除しました");
     });
   });
-  function onEditClick(e) { var b = e.target.closest("[data-edit]"); if (!b) return; var hit = findEntry(b.getAttribute("data-edit")); if (hit) openSheet("edit", hit.e); }
+  function onEditClick(e) {
+    var a = e.target.closest("[data-again]");
+    if (a) { var h0 = findEntry(a.getAttribute("data-again")); if (h0) { buzz(); openSheet("again", h0.e, today()); } return; }
+    var b = e.target.closest("[data-edit]"); if (!b) return; var hit = findEntry(b.getAttribute("data-edit")); if (hit) openSheet("edit", hit.e); }
   $("dayList").addEventListener("click", onEditClick);
   $("weeks").addEventListener("click", function (e) {
     var b = e.target.closest("[data-date]"); if (!b) return;
@@ -686,7 +765,7 @@
       var h = Math.round(x.h * 4) / 4;
       if (pieces.length === 1 && h < 0.25) h = 0.25;
       if (h <= 0) return;
-      var k = putEntry(S(), { _d: 1, id: uid(), date: x.date, cat: t.cat, kind: t.kind || (isSou(t.cat) ? "創" : "作"), hours: h, project: t.project, client: t.client, assign: t.assign, memo: t.memo || "", backfill: false, src: "timer", createdAt: Date.now(), updatedAt: Date.now() });
+      var k = putEntry(S(), { _d: 1, id: uid(), date: x.date, cat: t.cat, kind: t.kind || (isSou(t.cat) ? "創" : "作"), hours: h, project: t.project, projectId: t.projectId || "", client: t.client, assign: t.assign, memo: t.memo || "", backfill: false, src: "timer", createdAt: Date.now(), updatedAt: Date.now() });
       touchMonth(k); made++;
     });
     p.timer = null; touchProfile(); commit(); selectedDate = today(); renderAll(true);
@@ -738,7 +817,14 @@
     });
   }
   $("mottoInput").addEventListener("change", function () { S().profile.motto = this.value.trim(); touchProfile(); commit(); renderBadges(true); toast("合言葉を保存しました"); });
-  $("nameInput").addEventListener("change", function () { S().profile.name = this.value.trim(); touchProfile(); commit(); $("reportBox").value = buildReport(); toast("なまえを保存しました"); });
+  $("nameInput").addEventListener("change", function () {
+    var nm = this.value.trim();
+    if (account && !demo && Cloud.auth.updateName) {
+      if (!nm) { this.value = account.name; return; }
+      Cloud.auth.updateName(nm).then(function (acc) { account = acc; real.profile.name = acc.name; Cloud.hello(acc).catch(function () {}); renderAll(false); toast("なまえを変えました"); }, function () { toast("変えられませんでした（通信を確認してください）"); });
+      return;
+    }
+    S().profile.name = nm; touchProfile(); commit(); $("reportBox").value = buildReport(); toast("なまえを保存しました"); });
   $("goalInput").addEventListener("change", function () { var g = Math.min(16, Math.max(1, parseFloat(this.value) || 6)); S().profile.goal = g; this.value = g; touchProfile(); commit(); renderRing(); });
 
   // ===== 書き出し =====
@@ -944,6 +1030,8 @@
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
     if ($("confirmModal").classList.contains("on")) { $("cfNo").click(); return; }
+    if ($("projModal").classList.contains("on")) { $("pmCancel").click(); return; }
+    if ($("bulkModal").classList.contains("on")) { $("bkCancel").click(); return; }
     if ($("viewModal").classList.contains("on")) { $("viewClose").click(); return; }
     if ($("evoModal").classList.contains("on")) { $("evoClose").click(); return; }
     if (sheetOpen()) closeSheet();
@@ -1024,7 +1112,7 @@
       if (r) real.profileSp = r.spId;
       if (R) {
         if ((R.updatedAt || 0) > (L.updatedAt || 0)) {
-          ["offDays", "goal", "motto", "last", "projects", "timer", "updatedAt"].forEach(function (k) { if (R[k] !== undefined) L[k] = R[k]; });
+          ["offDays", "goal", "motto", "last", "projects", "projAssign", "timer", "updatedAt"].forEach(function (k) { if (R[k] !== undefined) L[k] = R[k]; });
         }
         L.badges = Object.assign({}, R.badges || {}, L.badges || {});
         L.seenStage = Math.max(L.seenStage || 0, R.seenStage || 0);
@@ -1067,11 +1155,11 @@
     else if (n) { pill.className = "savepill"; pill.textContent = "☁ 送信待ち " + n + "件"; }
     else if (st === "ok") { pill.className = "savepill"; pill.textContent = "☁ 同期済み"; }
     else { pill.className = "savepill local"; pill.textContent = "☁ 接続中…"; }
-    var msg = "記録は会社の Microsoft 365（SharePoint）に保存され、スマホでもPCでも同じ記録を使えます。電波がないときはこの端末に一時保存し、つながったら自動で送ります。";
+    var msg = (pwMode() ? "記録はチーム用のクラウドに保存され、" : "記録は会社の Microsoft 365（SharePoint）に保存され、") + "スマホでもPCでも同じ記録を使えます。電波がないときはこの端末に一時保存し、つながったら自動で送ります。";
     if (sync.at) msg += "\n最終同期 " + hm(sync.at);
     if (st === "auth") msg += "\nサインインの有効期限が切れました。「もう一度サインインする」を押してください。";
     else if (st === "setup") msg += "\nSharePoint の準備ができていません。管理者に連絡してください。（" + sync.msg + "）";
-    else if (st === "forbidden") msg += "\nSharePoint に書き込む権限がありません。管理者に連絡してください。";
+    else if (st === "forbidden") msg += pwMode() ? "\n保存する権限がありません（" + sync.msg + "）" : "\nSharePoint に書き込む権限がありません。管理者に連絡してください。";
     else if (st === "error") msg += "\n同期でエラーが起きました：" + sync.msg;
     det.textContent = msg; det.style.whiteSpace = "pre-line";
     var lb = real.profile.lastBackupAt;
@@ -1085,14 +1173,25 @@
     var n = pendingCount();
     $("acctInfo").textContent = account.name + "\n" + account.email + "\n" + (n ? "まだ送っていない変更：" + n + "件" : "すべて送信済み");
     $("reauthBtn").classList.toggle("hide", sync.state !== "auth");
-    $("aboutText").textContent = "記録は会社の Microsoft 365（SharePoint）に保存されます。あなたの記録を見られるのは、あなたとマスタ管理者だけです。アクセス解析・広告はありません。";
+    $("aboutText").textContent = pwMode()
+      ? "記録はチーム用のクラウド（Google Firebase）に保存され、PCでもスマホでも同じ記録を使えます。あなたの記録を見られるのは、あなたと権限者だけです。アクセス解析・広告はありません。"
+      : "記録は会社の Microsoft 365（SharePoint）に保存されます。あなたの記録を見られるのは、あなたとマスタ管理者だけです。アクセス解析・広告はありません。";
+    var f = Cloud.features || {};
+    $("projAdminCard").classList.toggle("hide", !f.projectRegistry);
+    $("adminSlotsCard").classList.toggle("hide", !f.passwordAuth);
+    $("rulesCard").classList.toggle("hide", !f.passwordAuth);
+    $("setupCard").classList.toggle("hide", !f.setupLists);
+    $("mProjRow").classList.toggle("hide", !!f.projectRegistry);
+    $("mTitle").textContent = f.projectRegistry ? "業務区分を配る" : "業務区分・案件名を配る";
+    $("signOutBtn").textContent = pwMode() ? "ログアウト" : "サインアウト";
+    $("reauthBtn").textContent = pwMode() ? "もう一度ログインする" : "もう一度サインインする";
   }
   $("savePill").addEventListener("click", function () { if (account && !demo) { syncNow(); toast("同期しています"); } });
   $("syncNowBtn").addEventListener("click", function () { syncNow().then(function () { toast(sync.state === "ok" ? "同期しました" : "同期できませんでした"); }); });
   $("reauthBtn").addEventListener("click", function () { Cloud.auth.reauth(); });
   $("signOutBtn").addEventListener("click", function () {
-    var n = pendingCount();
-    askConfirm("サインアウトしますか？", n ? "まだ送っていない変更が" + n + "件あります。サインアウトすると失われます。電波のある場所で同期してからがおすすめです。" : "この端末に残っている記録のコピーは消えます（SharePoint には残ります）。", function () {
+    var n = pendingCount(), w = pwMode() ? "ログアウト" : "サインアウト";
+    askConfirm(w + "しますか？", n ? "まだ送っていない変更が" + n + "件あります。" + w + "すると失われます。電波のある場所で同期してからがおすすめです。" : "この端末に残っている記録のコピーは消えます（クラウドには残ります）。", function () {
       try { localStorage.removeItem(storeKey()); } catch (e) {}
       Cloud.auth.signOut();
     });
@@ -1101,13 +1200,54 @@
   setInterval(function () { if (document.visibilityState === "visible") scheduleSync(0); }, 5 * 60000);
 
   // ===== サインイン画面 =====
+  function pwMode() { return !!(Cloud && Cloud.features && Cloud.features.passwordAuth); }
+  var gateMode = "login";
   function showGate(msg, busy) {
     if (demo) return;
     $("gatePic").innerHTML = mascotSVG(5, "happy");
     $("gate").classList.remove("hide");
-    $("gateMsg").textContent = msg || "会社の Microsoft アカウント（メールアドレスとパスワード）でサインインしてください。";
+    var pw = pwMode();
+    $("signInBtn").classList.toggle("hide", pw); $("pwForm").classList.toggle("hide", pw ? !!busy : true);
+    $("gateMsg").textContent = msg || (pw ? "会社のメールアドレスでログインします。はじめての人は「はじめて使う（登録）」から。" : "会社の Microsoft アカウント（メールアドレスとパスワード）でサインインしてください。");
     $("signInBtn").disabled = !!busy;
+    if (pw) renderGateForm();
   }
+  function renderGateForm() {
+    var su = gateMode === "signup", d = Cloud.domain ? Cloud.domain() : "";
+    Array.prototype.forEach.call($("gateMode").children, function (b) { b.classList.toggle("on", b.getAttribute("data-m") === gateMode); });
+    $("gNameRow").classList.toggle("hide", !su);
+    $("pwGo").textContent = su ? "登録してはじめる" : "ログイン";
+    $("pwReset").classList.toggle("hide", su);
+    $("gPassNote").textContent = su ? "（8文字以上で決めてください）" : "";
+    $("gPass").setAttribute("autocomplete", su ? "new-password" : "current-password");
+    $("gDomain").classList.toggle("hide", !d); $("gDomain").textContent = "@" + d;
+    $("gEmail").setAttribute("type", d ? "text" : "email"); $("gEmail").placeholder = d ? "yamada.hanako" : "yamada@example.co.jp";
+  }
+  function gateEmail() {
+    var v = $("gEmail").value.trim().toLowerCase(), d = Cloud.domain ? Cloud.domain() : "";
+    if (d) v = v.split("@")[0] + "@" + d;
+    return v;
+  }
+  $("gateMode").addEventListener("click", function (e) { var b = e.target.closest("[data-m]"); if (!b) return; gateMode = b.getAttribute("data-m"); $("gErr").textContent = ""; renderGateForm(); });
+  $("gEye").addEventListener("click", function () { var i = $("gPass"); i.type = i.type === "password" ? "text" : "password"; });
+  $("pwForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var email = gateEmail(), pw = $("gPass").value, nm = $("gName").value.trim(), su = gateMode === "signup";
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $("gErr").textContent = "メールアドレスを入れてください"; return; }
+    if (!pw) { $("gErr").textContent = "パスワードを入れてください"; return; }
+    if (su && !nm) { $("gErr").textContent = "なまえを入れてください"; $("gName").focus(); return; }
+    $("gErr").textContent = ""; $("pwGo").disabled = true; $("pwGo").textContent = su ? "登録しています…" : "ログインしています…";
+    (su ? Cloud.auth.signUp(email, pw, nm) : Cloud.auth.signInPassword(email, pw)).then(function (acc) {
+      $("gPass").value = "";
+      if (su) toast("登録しました。ようこそ、" + acc.name + "さん！");
+      onSignedIn(acc);
+    }, function (e) { $("gErr").textContent = (e && e.message) || "うまくいきませんでした"; }).then(function () { $("pwGo").disabled = false; renderGateForm(); });
+  });
+  $("pwReset").addEventListener("click", function () {
+    var email = gateEmail();
+    if (!/@/.test(email) || email.charAt(0) === "@") { $("gErr").textContent = "メールアドレスを入れてから押してください"; return; }
+    Cloud.auth.resetPassword(email).then(function () { $("gErr").textContent = ""; toast(email + " にパスワード再設定のメールを送りました"); }, function (e) { $("gErr").textContent = (e && e.message) || "送れませんでした"; });
+  });
   function hideGate() { $("gate").classList.add("hide"); }
   $("signInBtn").addEventListener("click", function () {
     $("signInBtn").disabled = true; $("gateMsg").textContent = "サインイン画面へ移動しています…";
@@ -1128,6 +1268,7 @@
     real.profile.name = acc.name;
     hideGate();
     if (!demo) { selectedDate = today(); renderAll(false); idleTalk(); }
+    if (Cloud.hello) Cloud.hello(acc).catch(function () {});
     syncNow().then(function () { if (!demo) { checkEvolve(); maybeMigrateAnon(); } });
   }
   // サインイン前にこの端末で記録していた分を、アカウントに引き継ぐ
@@ -1155,14 +1296,22 @@
     if (document.activeElement && /^m(Saku|Sou|Proj)$/.test(document.activeElement.id)) return;
     $("mSaku").value = SAKU.join("\n"); $("mSou").value = SOU.join("\n");
     $("mProj").value = ((real.master && real.master.project) || []).join("\n");
+    if (Cloud.features && Cloud.features.passwordAuth) {
+      var ad = Cloud.admins();
+      $("adminSlots").innerHTML = [0, 1, 2].map(function (i) { return ad[i] ? "<li>" + esc(ad[i]) + (account && ad[i] === account.email ? "（あなた）" : "") + "</li>" : '<li class="empty">未設定</li>'; }).join("");
+      if (ad.length > 3) $("adminSlots").innerHTML += '<li class="empty">※4人目以降：' + esc(ad.slice(3).join("、")) + "</li>";
+      $("rulesNote").textContent = (Cloud.domain() ? "@" + Cloud.domain() + " の人だけが使える" : "⚠ ドメインが未設定のため、だれでも登録できてしまう") + "ルールを作ります。Firebase コンソールの「Firestore Database → ルール」に貼り付けて「公開」してください。";
+    }
+    renderProjAdmin();
   }
   function tbl(id, head, rows) {
     $(id).innerHTML = "<thead><tr>" + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
       (rows.length ? rows.map(function (r) { return "<tr>" + r.map(function (v, i) { return '<td' + (v && v.cls ? ' class="' + v.cls + '"' : "") + ">" + esc(v && v.v !== undefined ? v.v : v) + "</td>"; }).join("") + "</tr>"; }).join("")
         : '<tr><td colspan="' + head.length + '">記録がありません</td></tr>') + "</tbody>";
   }
-  function renderAdmin(list, mk) {
+  function renderAdmin(list, mk, users) {
     var mem = {}, proj = {}, cats = {}, tot = 0, sou = 0;
+    (users || []).forEach(function (u) { var k = String(u.email || "").toLowerCase(); if (k) mem[k] = { name: u.name || k, days: {}, h: 0, saku: 0, sou: 0, n: 0 }; });
     list.forEach(function (e) {
       var key = e.userEmail || "(不明)";
       var m = mem[key] || (mem[key] = { name: e.userName || key, days: {}, h: 0, saku: 0, sou: 0, n: 0 });
@@ -1171,11 +1320,11 @@
       var ck = e.cat, cc = cats[ck] || (cats[ck] = { h: 0, kind: kindOf(e) ? "創" : "作" }); cc.h += e.hours;
       tot += e.hours;
     });
-    var people = Object.keys(mem).length;
-    $("admStats").innerHTML = [["人数", people + "人"], ["合計", hLab(r1(tot)) + "h"], ["件数", list.length + "件"], ["作", hLab(r1(tot - sou)) + "h"], ["創", hLab(r1(sou)) + "h"], ["創の割合", tot ? r1(sou / tot * 100) + "%" : "-"]]
+    var people = Object.keys(mem).filter(function (k) { return mem[k].n > 0; }).length + "/" + Object.keys(mem).length;
+    $("admStats").innerHTML = [["記録した人", people + "人"], ["合計", hLab(r1(tot)) + "h"], ["件数", list.length + "件"], ["作", hLab(r1(tot - sou)) + "h"], ["創", hLab(r1(sou)) + "h"], ["創の割合", tot ? r1(sou / tot * 100) + "%" : "-"]]
       .map(function (i) { return '<div class="st"><span>' + i[0] + "</span><b>" + i[1] + "</b></div>"; }).join("");
     tbl("admMembers", ["名前", "記録日数", "合計h", "作h", "創h", "件数"], Object.keys(mem).map(function (k) { return mem[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; })
-      .map(function (m) { return [m.name, Object.keys(m.days).length, hLab(r1(m.h)), hLab(r1(m.saku)), hLab(r1(m.sou)), m.n]; }));
+      .map(function (m) { var dd = Object.keys(m.days).length; return [m.name, dd ? dd : { v: 0, cls: "zero" }, hLab(r1(m.h)), hLab(r1(m.saku)), hLab(r1(m.sou)), m.n]; }));
     tbl("admProjects", ["案件名", "合計h", "人数", "件数"], Object.keys(proj).sort(function (a, b) { return proj[b].h - proj[a].h; })
       .map(function (k) { return [k, hLab(r1(proj[k].h)), Object.keys(proj[k].who).length, proj[k].n]; }));
     tbl("admCats", ["業務区分", "作/創", "合計h", "割合"], Object.keys(cats).sort(function (a, b) { return cats[b].h - cats[a].h; })
@@ -1192,7 +1341,7 @@
   $("admLoad").addEventListener("click", function () {
     var mk = $("admMonth").value, btn = this;
     btn.disabled = true; $("admStatus").textContent = "読み込んでいます…";
-    Cloud.monthEntries(mk).then(function (list) { admData = { mk: mk, list: list }; renderAdmin(list, mk); }, function (e) {
+    Promise.all([Cloud.monthEntries(mk), Cloud.listUsers ? Cloud.listUsers().catch(function () { return []; }) : Promise.resolve([])]).then(function (r) { admData = { mk: mk, list: r[0], users: r[1] }; renderAdmin(r[0], mk, r[1]); }, function (e) {
       $("admStatus").textContent = "読み込めませんでした：" + ((e && e.message) || "");
     }).then(function () { btn.disabled = false; });
   });
@@ -1239,6 +1388,146 @@
     });
   });
 
+
+
+  // ===== 案件管理（権限者） =====
+  var paType = "", pmEdit = null, pmType = "client";
+  function allProjects() { return (real.master && real.master.projects) || []; }
+  function fmtD(t) { if (!t) return ""; var d = new Date(+t); return d.getFullYear() + "/" + pad(d.getMonth() + 1) + "/" + pad(d.getDate()); }
+  function renderProjAdmin() {
+    if (!(Cloud && Cloud.features && Cloud.features.projectRegistry)) return;
+    var q = $("paSearch").value.trim().toLowerCase();
+    var list = allProjects().filter(function (p) { return (!paType || p.type === paType) && (!q || (p.name + " " + (p.client || "")).toLowerCase().indexOf(q) !== -1); })
+      .slice().sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+    var act = allProjects().filter(function (p) { return p.active !== false; }).length;
+    $("paCount").textContent = "登録 " + allProjects().length + "件（使用中 " + act + "件）" + (q || paType ? "／表示 " + list.length + "件" : "");
+    $("paTable").innerHTML = "<thead><tr><th>案件名</th><th>種類</th><th>作成者</th><th>登録日</th><th>最終更新者</th><th>操作</th></tr></thead><tbody>" +
+      (list.length ? list.map(function (p) {
+        var off = p.active === false;
+        return '<tr class="' + (off ? "off" : "") + '"><td>' + esc(p.name) + (off ? "（停止中）" : "") + "</td><td>" + TYPE_LAB[p.type] + "</td><td>" + esc(p.createdBy || "") + "</td><td>" + fmtD(p.createdAt) + "</td><td>" + esc(p.updatedBy || "") +
+          '</td><td class="act"><button type="button" data-pe="' + esc(p.id) + '">編集</button><button type="button" data-pt="' + esc(p.id) + '">' + (off ? "再開" : "停止") + '</button><button type="button" class="del" data-pd="' + esc(p.id) + '">削除</button></td></tr>';
+      }).join("") : '<tr><td colspan="6">' + (allProjects().length ? "条件に合う案件がありません" : "まだ案件がありません。「＋ 案件登録」か「まとめて登録」から追加してください") + "</td></tr>") + "</tbody>";
+  }
+  $("paSearch").addEventListener("input", renderProjAdmin);
+  $("paType").addEventListener("click", function (e) { var b = e.target.closest("[data-v]"); if (!b) return; paType = b.getAttribute("data-v"); Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); renderProjAdmin(); });
+  function refreshMaster() { return Cloud.getMaster().then(function (m) { real.master = m; applyMaster(); saveLocal(); renderProjAdmin(); }); }
+  function pmPreview() {
+    var t = $("pmTitleIn").value.trim();
+    $("pmPreview").textContent = t || pmType !== "client" ? Cloud.composeName({ type: pmType, client: $("pmClient").value, dept: $("pmDept").value, title: t || "（案件名）" }) : "—";
+  }
+  function openProjModal(p) {
+    pmEdit = p || null; pmType = p ? p.type : "client";
+    $("pmHead").textContent = p ? "案件を編集" : "案件登録"; $("pmSave").textContent = p ? "更新" : "登録";
+    $("pmClient").value = p ? p.client || "" : ""; $("pmDept").value = p ? p.dept || "" : ""; $("pmTitleIn").value = p ? p.title || "" : "";
+    var cl = {}; allProjects().forEach(function (x) { if (x.client) cl[x.client] = 1; });
+    $("pmClients").innerHTML = Object.keys(cl).sort().map(function (k) { return '<option value="' + esc(k) + '">'; }).join("");
+    renderPmType(); $("projModal").classList.add("on");
+    setTimeout(function () { try { (pmType === "client" ? $("pmClient") : $("pmTitleIn")).focus(); } catch (e) {} }, 100);
+  }
+  function renderPmType() {
+    Array.prototype.forEach.call($("pmType").children, function (b) { b.classList.toggle("on", b.getAttribute("data-v") === pmType); });
+    $("pmClientRow").classList.toggle("hide", pmType !== "client");
+    $("pmTitleLbl").firstChild.textContent = pmType === "client" ? "案件名" : "固定案件名";
+    pmPreview();
+  }
+  $("pmType").addEventListener("click", function (e) { var b = e.target.closest("[data-v]"); if (!b) return; pmType = b.getAttribute("data-v"); renderPmType(); });
+  ["pmClient", "pmDept", "pmTitleIn"].forEach(function (id) { $(id).addEventListener("input", pmPreview); });
+  $("pmNew").addEventListener("click", function () { openProjModal(null); });
+  $("pmCancel").addEventListener("click", function () { $("projModal").classList.remove("on"); });
+  $("pmSave").addEventListener("click", function () {
+    var t = $("pmTitleIn").value.trim().replace(/_+$/, ""), cl = $("pmClient").value.trim().replace(/[【】]/g, ""), dp = $("pmDept").value.trim().replace(/_+$/, "");
+    if (pmType === "client" && !cl) { toast("クライアント・取引先を入れてください"); $("pmClient").focus(); return; }
+    if (!t) { toast("案件名を入れてください"); $("pmTitleIn").focus(); return; }
+    var p = Object.assign({}, pmEdit || {}, { type: pmType, client: pmType === "client" ? cl : "", dept: pmType === "client" ? dp : "", title: t });
+    p.name = Cloud.composeName(p);
+    var dup = allProjects().some(function (x) { return x.name === p.name && (!pmEdit || x.id !== pmEdit.id); });
+    if (dup) { toast("同じ名前の案件がもうあります"); return; }
+    var btn = $("pmSave"); btn.disabled = true;
+    Cloud.saveProject(p, account).then(function () { return refreshMaster(); }).then(function () {
+      $("projModal").classList.remove("on"); toast((pmEdit ? "更新しました：" : "登録しました：") + p.name);
+      if (pmEdit && pmEdit.name !== p.name) toast("更新しました。これまでの記録は元の名前のまま残ります");
+    }, function (e) { toast("保存できませんでした：" + ((e && e.message) || "")); }).then(function () { btn.disabled = false; });
+  });
+  $("paTable").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var id = b.getAttribute("data-pe") || b.getAttribute("data-pt") || b.getAttribute("data-pd"), p = null;
+    allProjects().forEach(function (x) { if (x.id === id) p = x; });
+    if (!p) return;
+    if (b.hasAttribute("data-pe")) { openProjModal(p); return; }
+    if (b.hasAttribute("data-pt")) {
+      var on = p.active === false;
+      Cloud.saveProject(Object.assign({}, p, { active: on }), account).then(refreshMaster).then(function () { toast(on ? "使えるようにしました" : "停止しました（入力画面に出なくなります）"); }, function (er) { toast("できませんでした：" + er.message); });
+      return;
+    }
+    var used = 0; if (admData) admData.list.forEach(function (x) { if (x.project === p.name) used++; });
+    askConfirm("案件を削除しますか？", p.name + "\n入力画面から消えます。これまでの記録は案件名つきのまま残ります。しばらく使わないだけなら「停止」がおすすめです。", function () {
+      Cloud.deleteProject(p.id).then(refreshMaster).then(function () { toast("削除しました"); }, function (er) { toast("削除できませんでした：" + er.message); });
+    });
+  });
+  // まとめて登録
+  function bulkParse() {
+    var have = {}, seen = {}, ok = [], ng = [], dup = 0;
+    allProjects().forEach(function (p) { have[p.name] = 1; });
+    $("bkText").value.split(/\r?\n/).map(function (s) { return s.replace(/\t.*$/, "").trim(); }).filter(Boolean).forEach(function (s) {
+      var p = Cloud.parseName(s);
+      if (!p) { ng.push(s); return; }
+      p.name = s;
+      if (have[s] || seen[s]) { dup++; return; }
+      seen[s] = 1; ok.push(p);
+    });
+    return { ok: ok, ng: ng, dup: dup };
+  }
+  function bulkShow() {
+    var r = bulkParse();
+    $("bkPreview").textContent = "登録 " + r.ok.length + "件" + (r.dup ? "／すでにある " + r.dup + "件" : "") + (r.ng.length ? "／形が違う " + r.ng.length + "件（例：" + r.ng[0] + "）" : "");
+  }
+  $("pmBulk").addEventListener("click", function () { $("bkText").value = ""; bulkShow(); $("bulkModal").classList.add("on"); });
+  $("bkText").addEventListener("input", bulkShow);
+  $("bkCancel").addEventListener("click", function () { $("bulkModal").classList.remove("on"); });
+  $("bkGo").addEventListener("click", function () {
+    var r = bulkParse(); if (!r.ok.length) { toast("登録できる行がありません"); return; }
+    var btn = this, done = 0; btn.disabled = true;
+    seq(r.ok, function (p) { return Cloud.saveProject(p, account).then(function () { done++; $("bkPreview").textContent = "登録しています… " + done + "/" + r.ok.length; }); })
+      .then(refreshMaster).then(function () { $("bulkModal").classList.remove("on"); toast(done + "件を登録しました"); }, function (e) { toast(done + "件まで登録しました（" + ((e && e.message) || "") + "）"); refreshMaster(); })
+      .then(function () { btn.disabled = false; });
+  });
+  // Firestore ルール
+  function rulesText() {
+    var d = Cloud.domain(), ad = Cloud.admins();
+    var dm = d ? "request.auth.token.email.lower().matches('.*@" + d.replace(/[.*+?^${}()|[\]\\]/g, function (ch) { return ch === "." ? "[.]" : "\\\\" + ch; }) + "$')" : "true";
+    return [
+      "rules_version = '2';",
+      "// ログくん用ルール（" + (d ? "@" + d : "ドメイン未設定") + "・権限者 " + ad.length + "人）",
+      "service cloud.firestore {",
+      "  match /databases/{database}/documents {",
+      "    function member() { return request.auth != null && " + dm + "; }",
+      "    function admin() { return member() && request.auth.token.email.lower() in [" + ad.map(function (a) { return "'" + a + "'"; }).join(", ") + "]; }",
+      "    function okEntry() { let d = request.resource.data; return d.uid == request.auth.uid && d.hours is number && d.hours > 0 && d.hours <= 24 && d.date is string && d.date.size() == 10; }",
+      "    match /entries/{id} {",
+      "      allow read: if admin() || (member() && resource.data.uid == request.auth.uid);",
+      "      allow create: if member() && okEntry();",
+      "      allow update: if member() && resource.data.uid == request.auth.uid && okEntry();",
+      "      allow delete: if member() && resource.data.uid == request.auth.uid;",
+      "    }",
+      "    match /profiles/{uid} { allow read: if member() && (request.auth.uid == uid || admin()); allow write: if member() && request.auth.uid == uid; }",
+      "    match /users/{uid} { allow read: if admin() || (member() && request.auth.uid == uid); allow write: if member() && request.auth.uid == uid; }",
+      "    match /projects/{id} { allow read: if member(); allow write: if admin(); }",
+      "    match /master/{doc} { allow read: if member(); allow write: if admin(); }",
+      "  }",
+      "}"
+    ].join("\n");
+  }
+  $("rulesCopy").addEventListener("click", function () { copyText(rulesText(), "ルールをコピーしました。Firebase コンソールに貼り付けてください"); });
+  $("fbCheck").addEventListener("click", function () {
+    $("fbStatus").textContent = "確認しています…";
+    Promise.all([Cloud.getMaster(), Cloud.listUsers()]).then(function (r) {
+      var m = r[0], seed = !m.saku.length ? Cloud.saveMaster({ saku: DEFAULT_SAKU, sou: DEFAULT_SOU }) : Promise.resolve();
+      return seed.then(function () {
+        $("fbStatus").textContent = "OK：つながっています。\n登録メンバー " + r[1].length + "人／案件 " + m.projects.length + "件" + (!m.saku.length ? "\n業務区分の初期値（12区分）を入れました。" : "");
+        return refreshMaster();
+      });
+    }, function (e) { $("fbStatus").textContent = "NG：" + ((e && e.message) || "") + "\nルールを公開したか、自分が権限者に入っているか確認してください。"; });
+  });
 
   // ===== 起動 =====
   if (location.hash === "#demo") { demoStore = seedDemo(); demo = true; }

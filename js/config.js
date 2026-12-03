@@ -1,19 +1,34 @@
 /*
  * ログくん 接続設定
  *
- * 3つとも空のままなら「この端末だけに保存する版」として動きます。
- * Microsoft 365 で全員の記録を共有するときは、docs/SETUP-M365.md の手順で
- * 値を入れてください（このファイルを変えたら sw.js の VERSION も上げる）。
+ * firebase の apiKey と projectId が空のままなら「この端末だけに保存する版」として動きます。
+ * チームで使うときは docs/SETUP-FIREBASE.md の手順で値を入れてください。
+ * （このファイルを変えたら、sw.js の VERSION も上げる）
  */
 window.LOGKUN_CONFIG = window.LOGKUN_CONFIG || {
-  // Entra ID の「ディレクトリ (テナント) ID」
-  tenantId: "",
-  // Entra ID のアプリ登録の「アプリケーション (クライアント) ID」
-  clientId: "",
-  // 記録をためる SharePoint サイトのURL（例：https://contoso.sharepoint.com/sites/joblog）
-  siteUrl: "",
-  // マスタ画面を使える人のメールアドレス（小文字・大文字は区別しません）
+  // 使う保存先："firebase"（メール＋パスワードで登録） または "m365"（Microsoft 365）
+  backend: "firebase",
+
+  // Firebase コンソール → プロジェクトの設定 → マイアプリ の「firebaseConfig」から写す
+  firebase: {
+    apiKey: "",
+    authDomain: "",
+    projectId: "",
+    appId: ""
+  },
+
+  // 会社のメールアドレスの @ より後ろ（例："example.co.jp"）。この人たちだけが登録できます
+  domain: "",
+
+  // 権限者（3枠）：案件の登録と、全員の記録の集計ができる人のメールアドレス
   admins: [
-    // "yamada@contoso.co.jp"
-  ]
+    "",
+    "",
+    ""
+  ],
+
+  // ---- Microsoft 365 版を使うとき（backend: "m365"）だけ使う項目 ----
+  tenantId: "",
+  clientId: "",
+  siteUrl: ""
 };
