@@ -209,9 +209,9 @@
     </div>
     <div class="card hide" id="adminSlotsCard">
       <h2>権限者（3枠）</h2>
-      <p class="d">案件の登録と、全員の記録の集計ができる人です。</p>
-      <ol class="slots" id="adminSlots"></ol>
-      <p class="d" style="margin:6px 0 0;">変更するときは js/config.js の admins と、Firestore のルールの両方を書き換えます（下の「ルールをコピー」で最新のルールが作れます）。</p>
+      <p class="d">案件の登録と、全員の記録の集計ができる人です。1枠目はオーナー（固定）、2・3枠目はオーナーがここで登録・変更できます。</p>
+      <div id="adminSlots"></div>
+      <p class="d" id="adminNote" style="margin:8px 0 0;"></p>
     </div>
     <div class="card hide" id="rulesCard">
       <h2>Firestore のルール</h2>

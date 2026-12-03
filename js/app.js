@@ -31,7 +31,7 @@
   var demoStore = null;
   var demo = false;
   function S() { return demo ? demoStore : real; }
-  var APP_VERSION = "1.2.0";
+  var APP_VERSION = "1.2.2";
   var Cloud = window.LogkunCloud || null;
   var account = null;   // サインイン中の人 { email, name }
   function cloudOn() { return !!(Cloud && Cloud.enabled()); }
@@ -1297,9 +1297,7 @@
     $("mSaku").value = SAKU.join("\n"); $("mSou").value = SOU.join("\n");
     $("mProj").value = ((real.master && real.master.project) || []).join("\n");
     if (Cloud.features && Cloud.features.passwordAuth) {
-      var ad = Cloud.admins();
-      $("adminSlots").innerHTML = [0, 1, 2].map(function (i) { return ad[i] ? "<li>" + esc(ad[i]) + (account && ad[i] === account.email ? "（あなた）" : "") + "</li>" : '<li class="empty">未設定</li>'; }).join("");
-      if (ad.length > 3) $("adminSlots").innerHTML += '<li class="empty">※4人目以降：' + esc(ad.slice(3).join("、")) + "</li>";
+      renderAdminSlots();
       $("rulesNote").textContent = (Cloud.domain() ? "@" + Cloud.domain() + " の人だけが使える" : "⚠ ドメインが未設定のため、だれでも登録できてしまう") + "ルールを作ります。Firebase コンソールの「Firestore Database → ルール」に貼り付けて「公開」してください。";
     }
     renderProjAdmin();
@@ -1497,11 +1495,12 @@
     var dm = d ? "request.auth.token.email.lower().matches('.*@" + d.replace(/[.*+?^${}()|[\]\\]/g, function (ch) { return ch === "." ? "[.]" : "\\\\" + ch; }) + "$')" : "true";
     return [
       "rules_version = '2';",
-      "// ログくん用ルール（" + (d ? "@" + d : "ドメイン未設定") + "・権限者 " + ad.length + "人）",
+      "// ログくん用ルール（" + (d ? "@" + d : "ドメイン未設定") + "・オーナー " + Cloud.owners().join(", ") + "）",
       "service cloud.firestore {",
       "  match /databases/{database}/documents {",
       "    function member() { return request.auth != null && " + dm + "; }",
-      "    function admin() { return member() && request.auth.token.email.lower() in [" + ad.map(function (a) { return "'" + a + "'"; }).join(", ") + "]; }",
+      "    function owner() { return member() && request.auth.token.email.lower() in [" + Cloud.owners().map(function (a) { return "'" + a + "'"; }).join(", ") + "]; }",
+      "    function admin() { return owner() || (member() && exists(/databases/$(database)/documents/settings/admins) && request.auth.token.email.lower() in get(/databases/$(database)/documents/settings/admins).data.emails); }",
       "    function okEntry() { let d = request.resource.data; return d.uid == request.auth.uid && d.hours is number && d.hours > 0 && d.hours <= 24 && d.date is string && d.date.size() == 10; }",
       "    match /entries/{id} {",
       "      allow read: if admin() || (member() && resource.data.uid == request.auth.uid);",
@@ -1513,10 +1512,39 @@
       "    match /users/{uid} { allow read: if admin() || (member() && request.auth.uid == uid); allow write: if member() && request.auth.uid == uid; }",
       "    match /projects/{id} { allow read: if member(); allow write: if admin(); }",
       "    match /master/{doc} { allow read: if member(); allow write: if admin(); }",
+      "    match /settings/{doc} { allow read: if member(); allow write: if owner(); }",
       "  }",
       "}"
     ].join("\n");
   }
+  function renderAdminSlots() {
+    var own = Cloud.owners(), ex = Cloud.extraAdmins(), me = account ? account.email : "", canEdit = Cloud.isOwner(me), d = Cloud.domain();
+    function you(a) { return a && a === me ? "（あなた）" : ""; }
+    var html = '<div class="slot"><span class="no">1 オーナー</span><span class="em' + (own[0] ? "" : " empty") + '">' + esc(own[0] || "未設定（config.js）") + you(own[0]) + "</span></div>";
+    if (own.length > 1) html += '<div class="slot"><span class="no">固定</span><span class="em">' + esc(own.slice(1).join("、")) + "</span></div>";
+    [0, 1].forEach(function (i) {
+      var v = ex[i] || "";
+      html += '<div class="slot"><span class="no">' + (i + 2) + " 枠目</span>" + (canEdit
+        ? '<div class="mailrow"><input type="text" id="adSlot' + i + '" value="' + esc(d ? v.split("@")[0] : v) + '" placeholder="未設定" autocapitalize="off" spellcheck="false" aria-label="権限者' + (i + 2) + '"><span' + (d ? "" : ' class="hide"') + ">@" + esc(d) + "</span></div>"
+        : '<span class="em' + (v ? "" : " empty") + '">' + esc(v || "未設定") + you(v) + "</span>") + "</div>";
+    });
+    if (canEdit) html += '<button class="mini" type="button" id="adSave" style="width:100%;margin-top:8px;">権限者を保存</button>';
+    $("adminSlots").innerHTML = html;
+    $("adminNote").textContent = canEdit ? "空欄にすると、その枠の権限がなくなります。保存すると、その人の画面に次に開いたときから「マスタ」が出ます。" : "2・3枠目の変更はオーナー（1枠目）に頼んでください。";
+  }
+  $("adminSlots").addEventListener("click", function (e) {
+    if (!e.target.closest("#adSave")) return;
+    var d = Cloud.domain(), list = [], bad = "";
+    [0, 1].forEach(function (i) {
+      var v = $("adSlot" + i).value.trim().toLowerCase(); if (!v) return;
+      if (d) v = v.split("@")[0] + "@" + d;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) bad = v;
+      if (list.indexOf(v) === -1 && Cloud.owners().indexOf(v) === -1) list.push(v);
+    });
+    if (bad) { toast("メールアドレスの形が正しくありません：" + bad); return; }
+    var btn = $("adSave"); btn.disabled = true;
+    Cloud.saveAdmins(list).then(function () { renderAdminSlots(); renderAccount(); toast("権限者を保存しました"); }, function (er) { toast("保存できませんでした：" + ((er && er.message) || "")); btn.disabled = false; });
+  });
   $("rulesCopy").addEventListener("click", function () { copyText(rulesText(), "ルールをコピーしました。Firebase コンソールに貼り付けてください"); });
   $("fbCheck").addEventListener("click", function () {
     $("fbStatus").textContent = "確認しています…";

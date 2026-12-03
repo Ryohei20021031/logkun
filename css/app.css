@@ -250,3 +250,12 @@ input[type=search]::-webkit-search-decoration{-webkit-appearance:none;}
 .ph .mini{white-space:nowrap;}
 select{background-image:linear-gradient(45deg,transparent 50%,#857e73 50%),linear-gradient(135deg,#857e73 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:32px;}
 @media (min-width:900px){ body.wide .app{max-width:1100px;} body.wide .nav{max-width:1100px;} }
+
+.slot{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13.5px;}
+.slot:last-child{border-bottom:0;}
+.slot .no{flex:none;width:52px;font-size:11px;font-weight:800;color:var(--sub);}
+.slot .em{flex:1;word-break:break-all;}
+.slot .em.empty{color:#b4aa9c;}
+.slot .mailrow{flex:1;}
+.slot .mailrow input{min-height:42px;padding:8px 10px;font-size:15px;}
+.slot .mailrow span{font-size:12.5px;padding:0 8px;}

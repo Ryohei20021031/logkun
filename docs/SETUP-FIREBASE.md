@@ -45,7 +45,7 @@ PC・iPhone・Android のどれでログインしても同じ記録が出ます�
 ```js
 firebase: { apiKey: "…", authDomain: "…", projectId: "…", appId: "…" },
 domain: "example.co.jp",               // 会社メールの @ より後ろ
-admins: ["a@example.co.jp", "b@example.co.jp", "c@example.co.jp"],   // 権限者 3 枠
+admins: ["a@example.co.jp"],   // 権限者のオーナー（1枠目）。2・3枠目はアプリの［マスタ］から登録
 ```
 
 自分で書き換えたときは、`sw.js` の 2 行目 `VERSION` の数字も上げてコミットしてください。1〜2 分で公開ページに反映されます。
@@ -80,7 +80,8 @@ admins: ["a@example.co.jp", "b@example.co.jp", "c@example.co.jp"],   // 権限�
 
 ## 権限者を変えるとき
 
-`js/config.js` の `admins` を書き換え（`sw.js` の VERSION も上げる）→ 反映後に新しい権限者で ［マスタ］→［ルールをコピー］→ Firebase コンソールに貼って公開。**config.js とルールの両方**を変えるのがポイントです。
+- **2・3枠目**：オーナー（1枠目）が ［マスタ］→「権限者（3枠）」に @ より前を入れて［権限者を保存］。ルールの貼り直しは不要です
+- **オーナー（1枠目）**：`js/config.js` の `admins` を書き換え（`sw.js` の VERSION も上げる）→ 反映後に新しいオーナーで ［マスタ］→［ルールをコピー］→ Firebase コンソールに貼って公開
 
 ## 困ったとき
 

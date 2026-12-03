@@ -17,7 +17,12 @@
   function err(code, msg) { var e = new Error(msg || code); e.code = code; return e; }
   function enabled() { return (!C.backend || C.backend === "firebase") && !!(F.apiKey && F.projectId); }
   function domain() { return String(C.domain || "").replace(/^@/, "").trim().toLowerCase(); }
-  function admins() { return (C.admins || []).map(function (a) { return String(a || "").trim().toLowerCase(); }).filter(Boolean); }
+  // 権限者：config.js の admins（1枠目＝オーナー）＋ アプリから追加した2・3枠目（settings/admins）
+  function owners() { return (C.admins || []).map(function (a) { return String(a || "").trim().toLowerCase(); }).filter(Boolean); }
+  var dynAdmins = [];
+  try { dynAdmins = JSON.parse(localStorage.getItem("logkun-admins:" + F.projectId) || "[]") || []; } catch (e) {}
+  function setDyn(list) { dynAdmins = (list || []).map(function (a) { return String(a || "").trim().toLowerCase(); }).filter(Boolean); try { localStorage.setItem("logkun-admins:" + F.projectId, JSON.stringify(dynAdmins)); } catch (e) {} }
+  function admins() { var out = owners().slice(); dynAdmins.forEach(function (a) { if (out.indexOf(a) === -1) out.push(a); }); return out; }
 
   // ===== SDK の読み込み（必要になったときだけ） =====
   function loadScript(src) {
@@ -200,6 +205,10 @@
     features: { passwordAuth: true, projectRegistry: true, users: true, setupLists: false },
     domain: domain,
     admins: admins,
+    owners: owners,
+    extraAdmins: function () { return dynAdmins.slice(); },
+    isOwner: function (email) { return owners().indexOf(String(email || "").toLowerCase()) !== -1; },
+    saveAdmins: function (list) { return setDoc("/settings/admins", { emails: list, updatedAt: Date.now() }).then(function () { setDyn(list); }); },
     isAdmin: function (email) { return admins().indexOf(String(email || "").toLowerCase()) !== -1; },
     composeName: composeName,
     parseName: parseName,
@@ -226,7 +235,8 @@
     saveProfile: function (spId, me, data) { return setDoc("/profiles/" + me.uid, { uid: me.uid, email: me.email, data: JSON.stringify(data), updatedAt: Date.now() }).then(function () { return me.uid; }); },
 
     getMaster: function () {
-      return Promise.all([getDoc("/master/categories"), listCol("projects")]).then(function (r) {
+      return Promise.all([getDoc("/master/categories"), listCol("projects"), getDoc("/settings/admins").catch(function () { return null; })]).then(function (r) {
+        if (r[2]) setDyn(r[2].emails || []);
         var cats = r[0] || {}, projects = r[1].map(function (p) { p.id = p._id; return p; });
         projects.sort(function (a, b) { return (a.name || "") < (b.name || "") ? -1 : 1; });
         return { saku: cats.saku || [], sou: cats.sou || [], projects: projects, project: projects.filter(function (p) { return p.active !== false; }).map(function (p) { return p.name; }) };
