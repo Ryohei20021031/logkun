@@ -3,8 +3,9 @@
   // ===== 定数 =====
   var LKEY = "logkun-v3";
   var OLD_KEYS = ["joblog-habit-v2", "joblog-habit-v1"];
-  var SAKU = ["会議・MTG（情報共有・報告）","会議・MTG（その他）","申請・手続き・事務対応","クライアント対応","業務進行","情報探索・問い合わせ","その他"];
-  var SOU = ["データ集計・分析・考察・思考","資料作成・確認","会議・MTG（問題解決）","会議・MTG（意思決定）","会議・MTG（1オン1・相談）"];
+  var DEFAULT_SAKU = ["会議・MTG（情報共有・報告）","会議・MTG（その他）","申請・手続き・事務対応","クライアント対応","業務進行","情報探索・問い合わせ","その他"];
+  var DEFAULT_SOU = ["データ集計・分析・考察・思考","資料作成・確認","会議・MTG（問題解決）","会議・MTG（意思決定）","会議・MTG（1オン1・相談）"];
+  var SAKU = DEFAULT_SAKU.slice(), SOU = DEFAULT_SOU.slice();   // 管理者が配ったマスタがあれば差し替わる
   var HOURS = [0.25, 0.5, 1, 1.5, 2, 3];
   var STAGES = [
     { min: 0,   name: "たね",          desc: "まだ土の中でねむっている。最初の1件で目をさます。" },
@@ -25,12 +26,15 @@
       last: { cat: SAKU[0], project: "", client: "社内", assign: "本属" }, projects: [],
       seenStage: 0, shareCount: 0, lastBackupAt: 0, nudgeAt: 0, installDismissed: 0, updatedAt: 0 };
   }
-  function blankStore() { return { profile: blankProfile(), months: {} }; }
+  function blankStore() { return { profile: blankProfile(), months: {}, tombs: [], master: null, profileSp: null, pDirty: false }; }
   var real = blankStore();
   var demoStore = null;
   var demo = false;
   function S() { return demo ? demoStore : real; }
-  var APP_VERSION = "1.0.0";
+  var APP_VERSION = "1.1.0";
+  var Cloud = window.LogkunCloud || null;
+  var account = null;   // サインイン中の人 { email, name }
+  function cloudOn() { return !!(Cloud && Cloud.enabled()); }
 
   // ===== 日付 =====
   function pad(n) { return n < 10 ? "0" + n : "" + n; }
@@ -50,7 +54,8 @@
   }
   function r1(n) { return Math.round(n * 10) / 10; }
   function hLab(n) { return String(Math.round(n * 100) / 100); }
-  function isSou(c) { return SOU.indexOf(c) !== -1; }
+  function isSou(c) { return SOU.indexOf(c) !== -1 || (SAKU.indexOf(c) === -1 && DEFAULT_SOU.indexOf(c) !== -1); }
+  function kindOf(e) { return e.kind ? e.kind === "創" : isSou(e.cat); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function uid() { return "e" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
@@ -107,16 +112,24 @@
   // ===== 保存（端末） =====
   function saveLocal() {
     if (demo) return;
-    try { localStorage.setItem(LKEY, JSON.stringify(real)); storeState.ok = true; storeState.at = Date.now(); }
+    try { localStorage.setItem(storeKey(), JSON.stringify(real)); storeState.ok = true; storeState.at = Date.now(); }
     catch (e) { if (storeState.ok) toast("⚠ 端末に保存できませんでした。バックアップを書き出してください"); storeState.ok = false; }
   }
-  function loadLocal() {
+  function storeKey() { return account ? LKEY + ":" + account.email : LKEY; }
+  function readStore(key) {
     var raw = null;
-    try { raw = localStorage.getItem(LKEY); } catch (e) {}
-    if (raw) {
-      try { var o = JSON.parse(raw); if (o && o.profile && o.months) { real = normalize(o); return; } } catch (e) {}
-    }
+    try { raw = localStorage.getItem(key); } catch (e) {}
+    if (!raw) return null;
+    try { var o = JSON.parse(raw); if (o && o.profile && o.months) return normalize(o); } catch (e) {}
+    return null;
+  }
+  function loadLocal() {
+    var st = readStore(storeKey());
+    if (st) { real = st; applyMaster(); return; }
+    real = blankStore(); applyMaster();
+    if (account) return;
     // 旧版（v1/v2）からの引き継ぎ
+    var raw;
     for (var i = 0; i < OLD_KEYS.length; i++) {
       try { raw = localStorage.getItem(OLD_KEYS[i]); } catch (e) { raw = null; }
       if (!raw) continue;
@@ -145,7 +158,11 @@
       var m = o.months[k];
       if (!/^\d{4}-\d{2}$/.test(k) || !m) return;
       st.months[k] = { entries: (m.entries || []).filter(function (e) { return e && e.date && e.hours > 0; }), updatedAt: m.updatedAt || 0 };
+      st.months[k].entries.forEach(function (e) { if (!e.kind) e.kind = DEFAULT_SOU.indexOf(e.cat) !== -1 ? "創" : "作"; });
     });
+    st.tombs = Array.isArray(o.tombs) ? o.tombs : [];
+    st.master = o.master && o.master.saku ? o.master : null;
+    st.profileSp = o.profileSp || null; st.pDirty = !!o.pDirty;
     return st;
   }
   function putEntry(st, e) {
@@ -156,8 +173,9 @@
     return k;
   }
   function touchMonth(k) { var m = S().months[k]; if (m) m.updatedAt = Date.now(); }
-  function touchProfile() { S().profile.updatedAt = Date.now(); }
-  function commit() { saveLocal(); renderSave(); }
+  function touchProfile() { S().profile.updatedAt = Date.now(); if (!demo) real.pDirty = true; }
+  function touchDerived() { if (!demo) real.pDirty = true; }   // バッジ・成長など自動で決まる値（更新時刻は動かさない）
+  function commit() { saveLocal(); renderSave(); scheduleSync(); }
 
   // ===== 保存の状態表示 =====
   var storeState = { ok: true, persisted: false, at: 0 };
@@ -176,6 +194,7 @@
   function renderSave() {
     var pill = $("savePill"), det = $("saveDetail");
     if (demo) { pill.className = "savepill local"; pill.textContent = "デモ（保存しない）"; det.textContent = "デモ表示中は保存しません。"; return; }
+    if (cloudOn() && account) { renderCloudSave(pill, det); return; }
     if (!storeState.ok) { pill.className = "savepill err"; pill.textContent = "⚠ 保存できません"; }
     else { pill.className = "savepill"; pill.textContent = "📱 端末に保存済み"; }
     var t = storeState.at ? new Date(storeState.at) : null;
@@ -330,7 +349,7 @@
   }
   function checkEvolve() {
     var p = S().profile, st = stageIndex(recordDays());
-    if (st > (p.seenStage || 0)) { var from = p.seenStage || 0; p.seenStage = st; touchProfile(); commit(); showEvolve(from, st); return true; }
+    if (st > (p.seenStage || 0)) { var from = p.seenStage || 0; p.seenStage = st; touchDerived(); commit(); showEvolve(from, st); return true; }
     return false;
   }
 
@@ -363,7 +382,7 @@
     $("ringNote").textContent = isOff(ds) ? "休みの日です（連続は途切れません）" : h >= goal ? "目標達成。この日の記録はしっかり残っています。" : "目標 " + hLab(goal) + "h まであと " + hLab(goal - h) + "h";
   }
   function entryLine(e, withDate) {
-    return '<li><i class="dot' + (isSou(e.cat) ? " sou" : "") + '"></i><span class="h">' + hLab(e.hours) + 'h</span>' +
+    return '<li><i class="dot' + (kindOf(e) ? " sou" : "") + '"></i><span class="h">' + hLab(e.hours) + 'h</span>' +
       '<button type="button" class="c" data-edit="' + e.id + '">' + (withDate ? shortDate(e.date) + " " : "") + esc(e.cat) +
       '<span class="m">' + esc([e.project, e.client, e.assign].filter(Boolean).join("・")) + (e.memo ? "｜" + esc(e.memo) : "") + "</span></button>" +
       '<button type="button" class="ed" data-edit="' + e.id + '">直す</button></li>';
@@ -420,12 +439,12 @@
       if (got && !p.badges[b.id]) { p.badges[b.id] = Date.now(); gained.push(b.label); }
       return '<div class="bg' + (got ? " got" : "") + '"><em>' + (got ? b.icon : "🔒") + "</em><b>" + b.label + "</b><span>" + b.note + "</span></div>";
     }).join("");
-    if (gained.length) { touchProfile(); commit(); }
+    if (gained.length) { touchDerived(); commit(); }
     if (withToast && gained.length) setTimeout(function () { toast("🎉 バッジ獲得：" + gained.join("、")); }, 900);
   }
   function renderRatio() {
     var mk = today().slice(0, 7), s = 0, c = 0;
-    allEntries().forEach(function (e) { if (e.date.slice(0, 7) !== mk) return; if (isSou(e.cat)) c += e.hours; else s += e.hours; });
+    allEntries().forEach(function (e) { if (e.date.slice(0, 7) !== mk) return; if (kindOf(e)) c += e.hours; else s += e.hours; });
     var t = s + c;
     if (!t) { $("ratio").innerHTML = '<div class="s" style="width:100%;background:#f0eae0;color:#8a8378;">今月の記録なし</div>'; $("ratioNote").textContent = ""; return; }
     var sp = Math.round(s / t * 1000) / 10;
@@ -452,6 +471,7 @@
   }
   function renderSettings() {
     var p = S().profile;
+    $("nameInput").disabled = !!(account && !demo);
     if (document.activeElement !== $("nameInput")) $("nameInput").value = p.name || "";
     if (document.activeElement !== $("goalInput")) $("goalInput").value = p.goal;
     if (document.activeElement !== $("mottoInput")) $("mottoInput").value = p.motto || "";
@@ -461,7 +481,7 @@
       renderHud(); renderGrowth(); renderRing(); renderDayList(); renderWeeks(); renderStats();
       renderBadges(withToast); renderRatio(); renderZukan(); renderMonths(); renderSettings(); timerTick(); renderSave();
       $("reportBox").value = buildReport();
-      renderNudge(); renderInstall(); $("appVer").textContent = APP_VERSION;
+      renderNudge(); renderInstall(); renderAccount(); $("appVer").textContent = APP_VERSION;
       $("demoBar").classList.toggle("on", demo);
       $("demoBtn").textContent = demo ? "デモ表示を終える" : "デモ表示にする";
     } catch (err) { console.error(err); }
@@ -474,16 +494,17 @@
     Array.prototype.forEach.call(document.querySelectorAll(".tabpane"), function (p) { p.classList.remove("on"); });
     $("tab-" + name).classList.add("on");
     window.scrollTo(0, 0);
+    if (name === "admin") openAdmin();
   }
   Array.prototype.forEach.call(navBtns, function (b) { b.addEventListener("click", function () { showTab(b.getAttribute("data-tab")); buzz(8); }); });
 
   // ===== 入力シート =====
-  var form = { mode: "add", id: null, date: today(), cat: SAKU[0], hours: 1, project: "", client: "社内", assign: "本属", memo: "" };
+  var form = { mode: "add", id: null, date: today(), cat: SAKU[0], kind: "作", hours: 1, project: "", client: "社内", assign: "本属", memo: "" };
   function openSheet(mode, entry, date) {
     var p = S().profile;
     form.mode = mode; form.id = entry ? entry.id : null;
-    if (entry) { form.date = entry.date; form.cat = entry.cat; form.hours = entry.hours; form.project = entry.project || ""; form.client = entry.client || "社内"; form.assign = entry.assign || "本属"; form.memo = entry.memo || ""; }
-    else { form.date = date || selectedDate; form.cat = p.last.cat || SAKU[0]; form.hours = 1; form.project = p.last.project || ""; form.client = p.last.client || "社内"; form.assign = p.last.assign || "本属"; form.memo = ""; }
+    if (entry) { form.date = entry.date; form.cat = entry.cat; form.kind = kindOf(entry) ? "創" : "作"; form.hours = entry.hours; form.project = entry.project || ""; form.client = entry.client || "社内"; form.assign = entry.assign || "本属"; form.memo = entry.memo || ""; }
+    else { form.date = date || selectedDate; form.cat = (SAKU.indexOf(p.last.cat) !== -1 || SOU.indexOf(p.last.cat) !== -1) ? p.last.cat : SAKU[0]; form.kind = isSou(form.cat) ? "創" : "作"; form.hours = 1; form.project = p.last.project || ""; form.client = p.last.client || "社内"; form.assign = p.last.assign || "本属"; form.memo = ""; }
     $("sheetTitle").textContent = mode === "edit" ? "記録を直す" : mode === "timer" ? "何を計測する？" : "記録を追加";
     $("addBtn").textContent = mode === "edit" ? "この内容で更新する" : mode === "timer" ? "▶ この内容で計測を始める" : "この内容で記録する";
     $("delBtn").classList.toggle("hide", mode !== "edit");
@@ -510,14 +531,23 @@
   $("closeSheet").addEventListener("click", function () { closeSheet(); });
   $("backdrop").addEventListener("click", function () { closeSheet(); });
   function chip(c, cls) { return '<button type="button" class="chip' + cls + (c === form.cat ? " on" : "") + '" data-cat="' + esc(c) + '">' + esc(c) + "</button>"; }
-  function renderCats() { $("catSaku").innerHTML = SAKU.map(function (c) { return chip(c, ""); }).join(""); $("catSou").innerHTML = SOU.map(function (c) { return chip(c, " sou"); }).join(""); }
+  function renderCats() {
+    var sk = SAKU.slice(), so = SOU.slice();
+    if (form.cat && sk.indexOf(form.cat) === -1 && so.indexOf(form.cat) === -1) (form.kind === "創" ? so : sk).push(form.cat);   // 今はマスタにない区分の記録を直すとき
+    $("catSaku").innerHTML = sk.map(function (c) { return chip(c, ""); }).join(""); $("catSou").innerHTML = so.map(function (c) { return chip(c, " sou"); }).join("");
+  }
   function renderHourChips() {
     $("hourChips").innerHTML = HOURS.map(function (h) { return '<button type="button" class="chip h' + (h === form.hours ? " on" : "") + '" data-h="' + h + '">' + h + "h</button>"; }).join("");
     $("hourInput").value = form.hours;
   }
+  function projList() {
+    var mine = S().profile.projects || [], m = (!demo && real.master && real.master.project) || [];
+    if (!m.length) return mine.slice(0, 6);
+    return m.concat(mine.filter(function (x) { return m.indexOf(x) === -1; }).slice(0, 3));
+  }
   function renderProj() {
-    var ps = S().profile.projects || [];
-    $("projChips").innerHTML = ps.slice(0, 6).map(function (p) { return '<button type="button" class="chip p' + (p === form.project ? " on" : "") + '" data-proj="' + esc(p) + '">' + esc(p) + "</button>"; }).join("");
+    var ps = projList();
+    $("projChips").innerHTML = ps.map(function (p) { return '<button type="button" class="chip p' + (p === form.project ? " on" : "") + '" data-proj="' + esc(p) + '">' + esc(p) + "</button>"; }).join("");
     $("projChips").style.display = ps.length ? "" : "none";
   }
   function renderSegs() {
@@ -531,7 +561,7 @@
     $("offBtn").classList.toggle("on", off);
     $("offBtn").style.display = wk ? "none" : "";
   }
-  function onCat(e) { var b = e.target.closest("[data-cat]"); if (!b) return; form.cat = b.getAttribute("data-cat"); renderCats(); buzz(8); }
+  function onCat(e) { var b = e.target.closest("[data-cat]"); if (!b) return; form.cat = b.getAttribute("data-cat"); form.kind = b.classList.contains("sou") ? "創" : "作"; renderCats(); buzz(8); }
   $("catSaku").addEventListener("click", onCat); $("catSou").addEventListener("click", onCat);
   $("hourChips").addEventListener("click", function (e) { var b = e.target.closest("[data-h]"); if (!b) return; form.hours = parseFloat(b.getAttribute("data-h")); renderHourChips(); buzz(8); });
   $("hourInput").addEventListener("input", function () { var v = parseFloat(this.value); if (v > 0) { form.hours = v; Array.prototype.forEach.call(document.querySelectorAll("#hourChips .chip"), function (c) { c.classList.toggle("on", parseFloat(c.getAttribute("data-h")) === v); }); } });
@@ -578,7 +608,7 @@
     p.last = { cat: form.cat, project: form.project, client: form.client, assign: form.assign };
     rememberProject(form.project);
     if (form.mode === "timer") {
-      p.timer = { start: Date.now(), cat: form.cat, project: form.project, client: form.client, assign: form.assign, memo: form.memo };
+      p.timer = { start: Date.now(), cat: form.cat, kind: form.kind, project: form.project, client: form.client, assign: form.assign, memo: form.memo };
       touchProfile(); commit(); closeSheet(); timerTick();
       say("計測を始めたよ。終わったら止めてね！", "idle", true); buzz();
       return;
@@ -591,12 +621,12 @@
       var hit = findEntry(form.id); if (!hit) { closeSheet(); return; }
       var e = hit.e;
       S().months[hit.k].entries.splice(hit.i, 1); touchMonth(hit.k);
-      var ne = Object.assign({}, e, { date: form.date, cat: form.cat, hours: hours, project: form.project, client: form.client, assign: form.assign, memo: form.memo, updatedAt: Date.now() });
+      var ne = Object.assign({}, e, { date: form.date, cat: form.cat, kind: form.kind, hours: hours, project: form.project, client: form.client, assign: form.assign, memo: form.memo, updatedAt: Date.now(), _d: 1 });
       var k2 = putEntry(S(), ne); touchMonth(k2);
       touchProfile(); commit(); closeSheet(); selectedDate = form.date; renderAll(true); checkEvolve();
       toast("記録を更新しました"); return;
     }
-    var ent = { id: uid(), date: form.date, cat: form.cat, hours: hours, project: form.project, client: form.client, assign: form.assign, memo: form.memo, backfill: form.date !== today(), createdAt: Date.now(), updatedAt: Date.now() };
+    var ent = { _d: 1, id: uid(), date: form.date, cat: form.cat, kind: form.kind, hours: hours, project: form.project, client: form.client, assign: form.assign, memo: form.memo, backfill: form.date !== today(), createdAt: Date.now(), updatedAt: Date.now() };
     var k = putEntry(S(), ent); touchMonth(k); touchProfile(); commit();
     if (!demo && !storeState.persisted) requestPersist();
     closeSheet(); selectedDate = form.date; renderAll(true); buzz([10, 30, 10]);
@@ -614,7 +644,9 @@
   $("delBtn").addEventListener("click", function () {
     var hit = findEntry(form.id); if (!hit) return;
     askConfirm("この記録を削除しますか？", hLab(hit.e.hours) + "h ／ " + hit.e.cat, function () {
-      S().months[hit.k].entries.splice(hit.i, 1); touchMonth(hit.k); touchProfile(); commit();
+      S().months[hit.k].entries.splice(hit.i, 1); touchMonth(hit.k);
+      if (!demo && hit.e.spId) real.tombs.push({ id: hit.e.id, sp: hit.e.spId });
+      touchProfile(); commit();
       closeSheet(); renderAll(false); toast("1件削除しました");
     });
   });
@@ -654,7 +686,7 @@
       var h = Math.round(x.h * 4) / 4;
       if (pieces.length === 1 && h < 0.25) h = 0.25;
       if (h <= 0) return;
-      var k = putEntry(S(), { id: uid(), date: x.date, cat: t.cat, hours: h, project: t.project, client: t.client, assign: t.assign, memo: t.memo || "", backfill: false, src: "timer", createdAt: Date.now(), updatedAt: Date.now() });
+      var k = putEntry(S(), { _d: 1, id: uid(), date: x.date, cat: t.cat, kind: t.kind || (isSou(t.cat) ? "創" : "作"), hours: h, project: t.project, client: t.client, assign: t.assign, memo: t.memo || "", backfill: false, src: "timer", createdAt: Date.now(), updatedAt: Date.now() });
       touchMonth(k); made++;
     });
     p.timer = null; touchProfile(); commit(); selectedDate = today(); renderAll(true);
@@ -694,14 +726,14 @@
   }
   $("reportCopy").addEventListener("click", function () {
     copyText($("reportBox").value || buildReport(), "コピーしました。チャットに貼って送れます", function () {
-      S().profile.shareCount = (S().profile.shareCount || 0) + 1; touchProfile(); commit(); renderBadges(true);
+      S().profile.shareCount = (S().profile.shareCount || 0) + 1; touchDerived(); commit(); renderBadges(true);
     });
   });
   if (navigator.share) {
     $("reportShare").classList.remove("hide");
     $("reportShare").addEventListener("click", function () {
       navigator.share({ text: $("reportBox").value || buildReport() }).then(function () {
-        S().profile.shareCount = (S().profile.shareCount || 0) + 1; touchProfile(); commit(); renderBadges(true);
+        S().profile.shareCount = (S().profile.shareCount || 0) + 1; touchDerived(); commit(); renderBadges(true);
       }, function () {});
     });
   }
@@ -714,7 +746,7 @@
     var p = S().profile, rows = [["日付", "登録者名", "案件名", "社内/クライアント", "本属/兼務", "業務区分", "作/創", "時間", "作業内容"]];
     allEntries().filter(function (e) { return e.date.slice(0, 7) === mk; })
       .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.createdAt - b.createdAt; })
-      .forEach(function (e) { rows.push([e.date.replace(/-/g, "/"), p.name || "未設定", e.project || "", e.client || "", e.assign || "", e.cat, isSou(e.cat) ? "創" : "作", hLab(e.hours), e.memo || ""]); });
+      .forEach(function (e) { rows.push([e.date.replace(/-/g, "/"), p.name || "未設定", e.project || "", e.client || "", e.assign || "", e.cat, kindOf(e) ? "創" : "作", hLab(e.hours), e.memo || ""]); });
     return rows;
   }
   function toCsv(rows) { return rows.map(function (r) { return r.map(function (v) { var s = v == null ? "" : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(","); }).join("\r\n"); }
@@ -754,7 +786,7 @@
     copyText(rows.map(function (r) { return r.map(function (v) { return String(v).replace(/[\t\n]/g, " "); }).join("\t"); }).join("\n"), (rows.length - 1) + "件をコピーしました。表計算に貼れます");
   });
   function backupText() { return JSON.stringify({ app: "logkun", v: 3, exportedAt: new Date().toISOString(), profile: S().profile, months: S().months }); }
-  function markBackup() { if (demo) return; S().profile.lastBackupAt = Date.now(); touchProfile(); commit(); renderNudge(); }
+  function markBackup() { if (demo) return; S().profile.lastBackupAt = Date.now(); touchDerived(); commit(); renderNudge(); }
   $("bkSave").addEventListener("click", function () { if (!allEntries().length) { toast("まだ記録がありません"); return; } saveFile("logkun_backup_" + today() + ".json", backupText(), "application/json", "バックアップを保存しました", markBackup); });
   $("bkCopy").addEventListener("click", function () { copyText(backupText(), "バックアップをコピーしました。メモやメールに貼って保管してください", markBackup); });
   $("bkImportBtn").addEventListener("click", function () { $("bkFile").click(); });
@@ -768,6 +800,22 @@
     var o; try { o = JSON.parse(txt); } catch (e) { toast("読み込めませんでした（形式が違います）"); return; }
     if (!o || !o.profile || !o.months) { toast("ログくんのバックアップではないようです"); return; }
     var n = 0; Object.keys(o.months).forEach(function (k) { n += ((o.months[k] || {}).entries || []).length; });
+    if (!demo && account) {
+      askConfirm("バックアップを読み込みますか？", n + "件の記録を、いまの記録に追加します（同じ記録は上書き）。クラウドにも送ります。", function () {
+        var st = normalize(o), cur = {};
+        realEntries().forEach(function (e) { cur[e.id] = e; });
+        Object.keys(st.months).forEach(function (k) {
+          st.months[k].entries.forEach(function (e) {
+            var old = cur[e.id], ne = Object.assign({}, e, { _d: 1, spId: old ? old.spId : null, updatedAt: Date.now() });
+            if (old) { var h = findEntry(e.id); if (h) real.months[h.k].entries.splice(h.i, 1); }
+            putEntry(real, ne);
+          });
+        });
+        Object.keys(st.profile.offDays || {}).forEach(function (d) { real.profile.offDays[d] = 1; });
+        touchProfile(); commit(); selectedDate = today(); renderAll(false); $("pasteBox").classList.add("hide"); toast("読み込みました（" + n + "件）");
+      });
+      return;
+    }
     askConfirm("バックアップを読み込みますか？", n + "件の記録で、いまの記録を置き換えます。", function () {
       var st = normalize(o), now = Date.now();
       st.profile.updatedAt = now; Object.keys(st.months).forEach(function (k) { st.months[k].updatedAt = now; });
@@ -790,11 +838,13 @@
   });
   $("viewClose").addEventListener("click", function () { $("viewModal").classList.remove("on"); });
   $("resetBtn").addEventListener("click", function () {
-    askConfirm(demo ? "デモの記録をリセットしますか？" : "全データを削除しますか？", demo ? "サンプルデータを最初の状態に戻します。" : "この端末とクラウドの記録をすべて削除します。元に戻せません。先にバックアップをおすすめします。", function () {
+    askConfirm(demo ? "デモの記録をリセットしますか？" : "全データを削除しますか？", demo ? "サンプルデータを最初の状態に戻します。" : account ? "あなたの記録を、この端末と SharePoint からすべて削除します。元に戻せません。先にバックアップをおすすめします。" : "この端末の記録をすべて削除します。元に戻せません。先にバックアップをおすすめします。", function () {
       if (demo) { demoStore = seedDemo(); }
       else {
-        var keepName = real.profile.name;
+        var keepName = real.profile.name, tombs = real.tombs.slice(), sp = real.profileSp, master = real.master;
+        realEntries().forEach(function (e) { if (e.spId) tombs.push({ id: e.id, sp: e.spId }); });
         real = blankStore(); real.profile.name = keepName; real.profile.updatedAt = Date.now();
+        real.tombs = tombs; real.profileSp = sp; real.master = master; real.pDirty = true;
       }
       commit(); selectedDate = today(); renderAll(false); say("またゼロからやっていこう！", "idle", true); toast(demo ? "デモを最初に戻しました" : "すべて削除しました");
     });
@@ -820,7 +870,7 @@
     return st;
   }
   function enterDemo() { demoStore = seedDemo(); demo = true; selectedDate = today(); showTab("home"); renderAll(false); say("デモだよ。今日の分をつけると、次のすがたに育つよ！", "proud", true); }
-  function exitDemo() { demo = false; demoStore = null; selectedDate = today(); if (location.hash === "#demo") { try { history.replaceState(null, "", location.pathname); } catch (e) {} } renderAll(false); idleTalk(); toast("自分の記録に戻りました"); }
+  function exitDemo() { demo = false; demoStore = null; selectedDate = today(); if (cloudOn() && !account) showGate(); if (location.hash === "#demo") { try { history.replaceState(null, "", location.pathname); } catch (e) {} } renderAll(false); idleTalk(); toast("自分の記録に戻りました"); }
   $("demoBtn").addEventListener("click", function () { if (demo) exitDemo(); else enterDemo(); });
   $("exitDemo").addEventListener("click", exitDemo);
 
@@ -831,7 +881,7 @@
     $("backupNudge").classList.toggle("hide", !show);
   }
   $("nudgeGo").addEventListener("click", function () { showTab("more"); setTimeout(function () { $("bkSave").scrollIntoView({ behavior: "smooth", block: "center" }); }, 50); });
-  $("nudgeLater").addEventListener("click", function () { S().profile.nudgeAt = Date.now(); touchProfile(); commit(); renderNudge(); });
+  $("nudgeLater").addEventListener("click", function () { S().profile.nudgeAt = Date.now(); touchDerived(); commit(); renderNudge(); });
 
   // ===== ホーム画面に追加 =====
   var deferredPrompt = null;
@@ -856,12 +906,13 @@
     deferredPrompt.prompt();
     deferredPrompt.userChoice.then(function () { deferredPrompt = null; renderInstall(); }, function () {});
   });
-  $("installDismiss").addEventListener("click", function () { real.profile.installDismissed = Date.now(); touchProfile(); commit(); renderInstall(); });
+  $("installDismiss").addEventListener("click", function () { real.profile.installDismissed = Date.now(); touchDerived(); commit(); renderInstall(); });
 
   // ===== オフライン対応・更新 =====
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("sw.js").then(function (reg) {
+        if (!reg) return;
         function offer(w) { if (!w) return; $("updateBar").classList.remove("hide"); $("updateBtn").onclick = function () { w.postMessage("skipWaiting"); }; }
         if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
         reg.addEventListener("updatefound", function () {
@@ -881,12 +932,13 @@
     var t = today();
     if (t !== lastDay) { if (selectedDate === lastDay) selectedDate = t; lastDay = t; renderAll(false); idleTalk(); }
     else timerTick();
+    scheduleSync(800);
   }
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") onResume(); });
   window.addEventListener("focus", onResume);
   setInterval(function () { if (today() !== lastDay) onResume(); }, 60000);
   window.addEventListener("storage", function (e) {
-    if (e.key !== LKEY || demo || !e.newValue) return;
+    if (e.key !== storeKey() || demo || !e.newValue) return;
     try { var o = JSON.parse(e.newValue); if (o && o.profile && o.months) { real = normalize(o); renderAll(false); } } catch (err) {}
   });
   document.addEventListener("keydown", function (e) {
@@ -899,9 +951,299 @@
   // モーダルの外側タップで閉じる（確認と成長演出は除く）
   $("viewModal").addEventListener("click", function (e) { if (e.target === this) $("viewClose").click(); });
 
+  // ===== Microsoft 365 との同期 =====
+  // 記録はまず端末に保存し、つながっているときに SharePoint へ送る（電波がなくても記録できる）
+  var sync = { busy: false, again: false, state: "idle", at: 0, msg: "" };
+  var syncT = null;
+  function realEntries() { var out = []; Object.keys(real.months).forEach(function (k) { (real.months[k].entries || []).forEach(function (e) { out.push(e); }); }); return out; }
+  function findReal(id) { var hit = null; Object.keys(real.months).forEach(function (k) { real.months[k].entries.forEach(function (e, i) { if (e.id === id) hit = { k: k, i: i, e: e }; }); }); return hit; }
+  function applyMaster() {
+    var m = real && real.master;
+    SAKU = m && m.saku && m.saku.length ? m.saku.slice() : DEFAULT_SAKU.slice();
+    SOU = m && m.sou && m.sou.length ? m.sou.slice() : DEFAULT_SOU.slice();
+  }
+  function pendingCount() {
+    if (!cloudOn() || !account) return 0;
+    var n = real.tombs.length + (real.pDirty ? 1 : 0);
+    realEntries().forEach(function (e) { if (e._d) n++; });
+    return n;
+  }
+  function scheduleSync(ms) {
+    if (!cloudOn() || !account || demo) return;
+    clearTimeout(syncT); syncT = setTimeout(syncNow, ms == null ? 1500 : ms);
+  }
+  function setSync(st, msg) { sync.state = st; sync.msg = msg || ""; renderSave(); renderAccount(); }
+  function seq(arr, fn) { return arr.reduce(function (p, x) { return p.then(function () { return fn(x); }); }, Promise.resolve()); }
+  function canon(o) {
+    if (Array.isArray(o)) return "[" + o.map(canon).join(",") + "]";
+    if (o && typeof o === "object") return "{" + Object.keys(o).sort().map(function (k) { return JSON.stringify(k) + ":" + canon(o[k]); }).join(",") + "}";
+    return JSON.stringify(o === undefined ? null : o);
+  }
+  var DEVICE_ONLY = ["installDismissed", "nudgeAt", "name"];
+  function profileData(p) { var d = {}; Object.keys(blankProfile()).forEach(function (k) { if (DEVICE_ONLY.indexOf(k) === -1 && p[k] !== undefined) d[k] = p[k]; }); return d; }
+
+  function pushTombs() {
+    return seq(real.tombs.slice(), function (t) {
+      return (t.sp ? Cloud.deleteEntry(t.sp) : Promise.resolve()).then(function () { real.tombs = real.tombs.filter(function (x) { return x !== t; }); });
+    });
+  }
+  function pushEntries(me) {
+    return seq(realEntries().filter(function (e) { return e._d; }), function (e) {
+      var stamp = e.updatedAt;
+      function create() { return Cloud.createEntry(e, me).then(function (id) { return id; }); }
+      var p = e.spId
+        ? Cloud.updateEntry(e.spId, e, me).then(function () { return e.spId; }, function (er) { if (er.code === "not_found") return create(); throw er; })
+        : create();
+      return p.then(function (spId) {
+        var cur = findReal(e.id);
+        if (!cur) { real.tombs.push({ id: e.id, sp: spId }); return; }   // 送っている間に消された
+        cur.e.spId = spId;
+        if (cur.e.updatedAt === stamp) delete cur.e._d;               // 送っている間に直されたら、もう一度送る
+        saveLocal();
+      });
+    });
+  }
+  function mergeEntries(remote) {
+    var rById = {}, tomb = {}, out = [], seen = {};
+    remote.forEach(function (r) { rById[r.id] = r; });
+    real.tombs.forEach(function (t) { tomb[t.id] = 1; });
+    realEntries().forEach(function (e) {
+      if (e._d) { out.push(e); seen[e.id] = 1; return; }
+      var r = rById[e.id];
+      if (r) { out.push(Object.assign({}, r, { createdAt: e.createdAt || r.createdAt })); seen[e.id] = 1; }
+      else if (!e.spId) { e._d = 1; out.push(e); seen[e.id] = 1; }
+      // spId があるのにクラウドにない → 別の端末で削除された
+    });
+    remote.forEach(function (r) { if (!seen[r.id] && !tomb[r.id]) { out.push(r); seen[r.id] = 1; } });
+    real.months = {};
+    out.forEach(function (e) { putEntry(real, e); });
+  }
+  function syncProfile(me) {
+    return Cloud.getProfile(me).then(function (r) {
+      var L = real.profile, R = r && r.data;
+      if (r) real.profileSp = r.spId;
+      if (R) {
+        if ((R.updatedAt || 0) > (L.updatedAt || 0)) {
+          ["offDays", "goal", "motto", "last", "projects", "timer", "updatedAt"].forEach(function (k) { if (R[k] !== undefined) L[k] = R[k]; });
+        }
+        L.badges = Object.assign({}, R.badges || {}, L.badges || {});
+        L.seenStage = Math.max(L.seenStage || 0, R.seenStage || 0);
+        L.shareCount = Math.max(L.shareCount || 0, R.shareCount || 0);
+        L.lastBackupAt = Math.max(L.lastBackupAt || 0, R.lastBackupAt || 0);
+      }
+      var data = profileData(L);
+      if (R && !real.pDirty && canon(data) === canon(profileData(Object.assign(blankProfile(), R)))) return null;
+      return Cloud.saveProfile(real.profileSp, me, data).then(function (id) { real.profileSp = id; real.pDirty = false; });
+    });
+  }
+  function syncNow() {
+    if (!cloudOn() || !account || demo) return Promise.resolve();
+    if (sync.busy) { sync.again = true; return Promise.resolve(); }
+    clearTimeout(syncT);
+    sync.busy = true; setSync("syncing");
+    var me = account;
+    return pushTombs()
+      .then(function () { return pushEntries(me); })
+      .then(function () { return Cloud.myEntries(me); })
+      .then(function (remote) { if (account === me) mergeEntries(remote); })
+      .then(function () { return syncProfile(me); })
+      .then(function () { return Cloud.getMaster(); })
+      .then(function (m) { if (account !== me) return; real.master = m; applyMaster(); sync.at = Date.now(); saveLocal(); setSync("ok"); if (!demo) renderAll(false); },
+        function (e) {
+          if (account !== me) return;
+          saveLocal();
+          var c = e && e.code;
+          setSync(c === "offline" || !navigator.onLine ? "offline" : c === "interaction_required" ? "auth" : c === "lists_missing" ? "setup" : c === "forbidden" ? "forbidden" : "error", e && e.message);
+        })
+      .then(function () { sync.busy = false; if (sync.again) { sync.again = false; scheduleSync(300); } });
+  }
+  function hm(t) { var d = new Date(t); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  function renderCloudSave(pill, det) {
+    var n = pendingCount(), st = sync.state;
+    if (st === "syncing") { pill.className = "savepill"; pill.textContent = "☁ 同期中…"; }
+    else if (st === "offline") { pill.className = "savepill local"; pill.textContent = n ? "📱 未送信 " + n + "件" : "📱 オフライン"; }
+    else if (st === "auth") { pill.className = "savepill err"; pill.textContent = "⚠ 再サインインが必要"; }
+    else if (st === "setup" || st === "forbidden" || st === "error") { pill.className = "savepill err"; pill.textContent = "⚠ 同期できません"; }
+    else if (n) { pill.className = "savepill"; pill.textContent = "☁ 送信待ち " + n + "件"; }
+    else if (st === "ok") { pill.className = "savepill"; pill.textContent = "☁ 同期済み"; }
+    else { pill.className = "savepill local"; pill.textContent = "☁ 接続中…"; }
+    var msg = "記録は会社の Microsoft 365（SharePoint）に保存され、スマホでもPCでも同じ記録を使えます。電波がないときはこの端末に一時保存し、つながったら自動で送ります。";
+    if (sync.at) msg += "\n最終同期 " + hm(sync.at);
+    if (st === "auth") msg += "\nサインインの有効期限が切れました。「もう一度サインインする」を押してください。";
+    else if (st === "setup") msg += "\nSharePoint の準備ができていません。管理者に連絡してください。（" + sync.msg + "）";
+    else if (st === "forbidden") msg += "\nSharePoint に書き込む権限がありません。管理者に連絡してください。";
+    else if (st === "error") msg += "\n同期でエラーが起きました：" + sync.msg;
+    det.textContent = msg; det.style.whiteSpace = "pre-line";
+    var lb = real.profile.lastBackupAt;
+    $("lastBackup").textContent = lb ? "最後のバックアップ：" + jpDate(dstr(new Date(lb))) : "";
+  }
+  function renderAccount() {
+    var on = cloudOn();
+    $("acctCard").classList.toggle("hide", !on || !account);
+    $("navAdmin").classList.toggle("hide", !(on && account && Cloud.isAdmin(account.email)));
+    if (!on || !account) return;
+    var n = pendingCount();
+    $("acctInfo").textContent = account.name + "\n" + account.email + "\n" + (n ? "まだ送っていない変更：" + n + "件" : "すべて送信済み");
+    $("reauthBtn").classList.toggle("hide", sync.state !== "auth");
+    $("aboutText").textContent = "記録は会社の Microsoft 365（SharePoint）に保存されます。あなたの記録を見られるのは、あなたとマスタ管理者だけです。アクセス解析・広告はありません。";
+  }
+  $("savePill").addEventListener("click", function () { if (account && !demo) { syncNow(); toast("同期しています"); } });
+  $("syncNowBtn").addEventListener("click", function () { syncNow().then(function () { toast(sync.state === "ok" ? "同期しました" : "同期できませんでした"); }); });
+  $("reauthBtn").addEventListener("click", function () { Cloud.auth.reauth(); });
+  $("signOutBtn").addEventListener("click", function () {
+    var n = pendingCount();
+    askConfirm("サインアウトしますか？", n ? "まだ送っていない変更が" + n + "件あります。サインアウトすると失われます。電波のある場所で同期してからがおすすめです。" : "この端末に残っている記録のコピーは消えます（SharePoint には残ります）。", function () {
+      try { localStorage.removeItem(storeKey()); } catch (e) {}
+      Cloud.auth.signOut();
+    });
+  });
+  window.addEventListener("online", function () { scheduleSync(500); });
+  setInterval(function () { if (document.visibilityState === "visible") scheduleSync(0); }, 5 * 60000);
+
+  // ===== サインイン画面 =====
+  function showGate(msg, busy) {
+    if (demo) return;
+    $("gatePic").innerHTML = mascotSVG(5, "happy");
+    $("gate").classList.remove("hide");
+    $("gateMsg").textContent = msg || "会社の Microsoft アカウント（メールアドレスとパスワード）でサインインしてください。";
+    $("signInBtn").disabled = !!busy;
+  }
+  function hideGate() { $("gate").classList.add("hide"); }
+  $("signInBtn").addEventListener("click", function () {
+    $("signInBtn").disabled = true; $("gateMsg").textContent = "サインイン画面へ移動しています…";
+    Cloud.auth.signIn().catch(function (e) { showGate("サインインできませんでした：" + ((e && e.message) || "")); });
+  });
+  $("gateDemo").addEventListener("click", function () { hideGate(); enterDemo(); });
+  function startCloud() {
+    if (!demo) showGate("サインインを確認しています…", true);
+    Cloud.auth.init().then(function (acc) {
+      if (!acc) { if (!demo) showGate(); else pendingGate = true; return; }
+      onSignedIn(acc);
+    }, function (e) { showGate((e && e.message) || "サインインの準備ができませんでした"); });
+  }
+  var pendingGate = false;
+  function onSignedIn(acc) {
+    account = acc;
+    loadLocal();
+    real.profile.name = acc.name;
+    hideGate();
+    if (!demo) { selectedDate = today(); renderAll(false); idleTalk(); }
+    syncNow().then(function () { if (!demo) { checkEvolve(); maybeMigrateAnon(); } });
+  }
+  // サインイン前にこの端末で記録していた分を、アカウントに引き継ぐ
+  function maybeMigrateAnon() {
+    var anon = readStore(LKEY);
+    if (!anon) return;
+    var list = []; Object.keys(anon.months).forEach(function (k) { anon.months[k].entries.forEach(function (e) { list.push(e); }); });
+    if (!list.length) return;
+    askConfirm("この端末の記録を引き継ぎますか？", "サインインする前にこの端末で記録した " + list.length + "件 を、" + account.email + " の記録として SharePoint に送ります。", function () {
+      var have = {}; realEntries().forEach(function (e) { have[e.id] = 1; });
+      list.forEach(function (e) { if (have[e.id]) return; var ne = Object.assign({}, e, { _d: 1 }); delete ne.spId; putEntry(real, ne); });
+      Object.keys(anon.profile.offDays || {}).forEach(function (d) { real.profile.offDays[d] = 1; });
+      real.profile.badges = Object.assign({}, anon.profile.badges || {}, real.profile.badges || {});
+      try { localStorage.removeItem(LKEY); } catch (e) {}
+      touchProfile(); commit(); renderAll(false); syncNow(); toast(list.length + "件を引き継ぎました");
+    });
+  }
+
+  // ===== マスタ（管理者） =====
+  var admData = null;
+  function openAdmin() {
+    var sel = $("admMonth"), cur = sel.value, d = new Date(), opts = [];
+    for (var i = 0; i < 13; i++) { var x = new Date(d.getFullYear(), d.getMonth() - i, 1), k = x.getFullYear() + "-" + pad(x.getMonth() + 1); opts.push('<option value="' + k + '">' + x.getFullYear() + "年" + (x.getMonth() + 1) + "月</option>"); }
+    sel.innerHTML = opts.join(""); if (cur) sel.value = cur;
+    if (document.activeElement && /^m(Saku|Sou|Proj)$/.test(document.activeElement.id)) return;
+    $("mSaku").value = SAKU.join("\n"); $("mSou").value = SOU.join("\n");
+    $("mProj").value = ((real.master && real.master.project) || []).join("\n");
+  }
+  function tbl(id, head, rows) {
+    $(id).innerHTML = "<thead><tr>" + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      (rows.length ? rows.map(function (r) { return "<tr>" + r.map(function (v, i) { return '<td' + (v && v.cls ? ' class="' + v.cls + '"' : "") + ">" + esc(v && v.v !== undefined ? v.v : v) + "</td>"; }).join("") + "</tr>"; }).join("")
+        : '<tr><td colspan="' + head.length + '">記録がありません</td></tr>') + "</tbody>";
+  }
+  function renderAdmin(list, mk) {
+    var mem = {}, proj = {}, cats = {}, tot = 0, sou = 0;
+    list.forEach(function (e) {
+      var key = e.userEmail || "(不明)";
+      var m = mem[key] || (mem[key] = { name: e.userName || key, days: {}, h: 0, saku: 0, sou: 0, n: 0 });
+      m.days[e.date] = 1; m.h += e.hours; m.n++; if (kindOf(e)) { m.sou += e.hours; sou += e.hours; } else m.saku += e.hours;
+      var pk = e.project || "（案件名なし）", p = proj[pk] || (proj[pk] = { h: 0, n: 0, who: {} }); p.h += e.hours; p.n++; p.who[key] = 1;
+      var ck = e.cat, cc = cats[ck] || (cats[ck] = { h: 0, kind: kindOf(e) ? "創" : "作" }); cc.h += e.hours;
+      tot += e.hours;
+    });
+    var people = Object.keys(mem).length;
+    $("admStats").innerHTML = [["人数", people + "人"], ["合計", hLab(r1(tot)) + "h"], ["件数", list.length + "件"], ["作", hLab(r1(tot - sou)) + "h"], ["創", hLab(r1(sou)) + "h"], ["創の割合", tot ? r1(sou / tot * 100) + "%" : "-"]]
+      .map(function (i) { return '<div class="st"><span>' + i[0] + "</span><b>" + i[1] + "</b></div>"; }).join("");
+    tbl("admMembers", ["名前", "記録日数", "合計h", "作h", "創h", "件数"], Object.keys(mem).map(function (k) { return mem[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; })
+      .map(function (m) { return [m.name, Object.keys(m.days).length, hLab(r1(m.h)), hLab(r1(m.saku)), hLab(r1(m.sou)), m.n]; }));
+    tbl("admProjects", ["案件名", "合計h", "人数", "件数"], Object.keys(proj).sort(function (a, b) { return proj[b].h - proj[a].h; })
+      .map(function (k) { return [k, hLab(r1(proj[k].h)), Object.keys(proj[k].who).length, proj[k].n]; }));
+    tbl("admCats", ["業務区分", "作/創", "合計h", "割合"], Object.keys(cats).sort(function (a, b) { return cats[b].h - cats[a].h; })
+      .map(function (k) { return [k, cats[k].kind, hLab(r1(cats[k].h)), tot ? r1(cats[k].h / tot * 100) + "%" : "-"]; }));
+    $("admResult").classList.remove("hide");
+    $("admStatus").textContent = mk.replace("-", "年") + "月の記録 " + list.length + "件（" + hm(Date.now()) + " 時点）";
+  }
+  function admRows() {
+    var rows = [["日付", "登録者名", "案件名", "社内/クライアント", "本属/兼務", "業務区分", "作/創", "時間", "作業内容"]];
+    admData.list.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.userName < b.userName ? -1 : a.userName > b.userName ? 1 : a.createdAt - b.createdAt); })
+      .forEach(function (e) { rows.push([e.date.replace(/-/g, "/"), e.userName || e.userEmail, e.project || "", e.client || "", e.assign || "", e.cat, kindOf(e) ? "創" : "作", hLab(e.hours), e.memo || ""]); });
+    return rows;
+  }
+  $("admLoad").addEventListener("click", function () {
+    var mk = $("admMonth").value, btn = this;
+    btn.disabled = true; $("admStatus").textContent = "読み込んでいます…";
+    Cloud.monthEntries(mk).then(function (list) { admData = { mk: mk, list: list }; renderAdmin(list, mk); }, function (e) {
+      $("admStatus").textContent = "読み込めませんでした：" + ((e && e.message) || "");
+    }).then(function () { btn.disabled = false; });
+  });
+  $("admCsv").addEventListener("click", function () {
+    if (!admData || !admData.list.length) { toast("記録がありません"); return; }
+    var rows = admRows(); saveFile("joblog_all_" + admData.mk + ".csv", "﻿" + toCsv(rows), "text/csv", (rows.length - 1) + "件を保存しました");
+  });
+  $("admCopy").addEventListener("click", function () {
+    if (!admData || !admData.list.length) { toast("記録がありません"); return; }
+    var rows = admRows();
+    copyText(rows.map(function (r) { return r.map(function (v) { return String(v).replace(/[\t\n]/g, " "); }).join("\t"); }).join("\n"), (rows.length - 1) + "件をコピーしました。表計算に貼れます");
+  });
+  function lines(id) { var seen = {}; return $(id).value.split(/\r?\n/).map(function (s) { return s.trim().slice(0, 60); }).filter(function (s) { if (!s || seen[s]) return false; seen[s] = 1; return true; }); }
+  $("mSave").addEventListener("click", function () {
+    var m = { saku: lines("mSaku"), sou: lines("mSou"), project: lines("mProj") };
+    if (!m.saku.length || !m.sou.length) { toast("作・創の業務区分は1つ以上入れてください"); return; }
+    var both = m.saku.filter(function (x) { return m.sou.indexOf(x) !== -1; });
+    if (both.length) { toast("作と創の両方に「" + both[0] + "」があります"); return; }
+    askConfirm("全員に配りますか？", "作 " + m.saku.length + "個・創 " + m.sou.length + "個・案件 " + m.project.length + "個 を、全員の入力画面の選択肢にします。", function () {
+      $("mSave").disabled = true; $("mStatus").textContent = "保存しています…";
+      Cloud.saveMaster(m).then(function () { return Cloud.getMaster(); }).then(function (mm) {
+        real.master = mm; applyMaster(); saveLocal(); openAdmin();
+        $("mStatus").textContent = "保存しました。各メンバーの画面には、次に同期したときに反映されます。"; toast("マスタを保存しました");
+      }, function (e) { $("mStatus").textContent = "保存できませんでした：" + ((e && e.message) || ""); }).then(function () { $("mSave").disabled = false; });
+    });
+  });
+  $("admCheck").addEventListener("click", function () {
+    $("setupStatus").textContent = "確認しています…";
+    Cloud.check().then(function () { $("setupStatus").textContent = "OK：SharePoint に3つのリストが見つかりました。"; },
+      function (e) { $("setupStatus").textContent = "NG：" + ((e && e.message) || "") + (e && e.code === "lists_missing" ? "\n「リストを作成」を押してください。" : ""); });
+  });
+  $("admSetup").addEventListener("click", function () {
+    askConfirm("リストを作成しますか？", Cloud.siteUrl() + " に、LogkunEntries・LogkunProfiles・LogkunMaster を作ります（すでにあるものはそのまま）。", function () {
+      $("setupStatus").textContent = "作成しています…";
+      Cloud.createLists().then(function (made) {
+        return Cloud.getMaster().then(function (m) {
+          if (m.saku.length || m.sou.length) return made;
+          return Cloud.saveMaster({ saku: DEFAULT_SAKU, sou: DEFAULT_SOU, project: [] }).then(function () { return made; });
+        });
+      }).then(function (made) {
+        $("setupStatus").textContent = (made.length ? "作成しました：" + made.join("、") : "リストはすでにあります。") + "\n次に、手順書のとおりリストの権限を設定してください。";
+        syncNow();
+      }, function (e) { $("setupStatus").textContent = "作成できませんでした：" + ((e && e.message) || ""); });
+    });
+  });
+
+
   // ===== 起動 =====
-  loadLocal();
   if (location.hash === "#demo") { demoStore = seedDemo(); demo = true; }
+  if (cloudOn()) { applyMaster(); startCloud(); }
+  else loadLocal();
   renderAll(false);
   if (demo) say("デモだよ。今日の分をつけると、次のすがたに育つよ！", "proud"); else idleTalk();
   setInterval(function () { if ($("tab-home").classList.contains("on") && !$("sheet").classList.contains("on")) idleTalk(); }, 22000);

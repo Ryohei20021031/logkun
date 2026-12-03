@@ -26,6 +26,16 @@
 </head>
 <body>
 <noscript><p style="padding:20px;text-align:center;">ログくんを使うには JavaScript を有効にしてください。</p></noscript>
+<div class="gate hide" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+  <div class="gate-box">
+    <div class="gate-pic" id="gatePic"></div>
+    <h1 id="gateTitle">ログくん</h1>
+    <p class="gate-sub">つけるほど育つジョブログ</p>
+    <p class="d" id="gateMsg">会社の Microsoft アカウント（メールアドレスとパスワード）でサインインしてください。</p>
+    <button class="big" type="button" id="signInBtn">Microsoft でサインイン</button>
+    <button class="linkbtn" type="button" id="gateDemo" style="margin-top:14px;">サインインせずにデモを見る</button>
+  </div>
+</div>
 <div class="demo-bar" id="demoBar">デモ表示中（保存されません）<button type="button" id="exitDemo">自分の記録に戻る</button></div>
 <div class="app">
   <div class="top"><h1>🌱 ログくん</h1><span class="savepill local" id="savePill">準備中…</span></div>
@@ -136,8 +146,63 @@
     </div>
   </section>
 
+  <!-- ADMIN -->
+  <section class="tabpane" id="tab-admin">
+    <div class="card">
+      <h2>全員の記録を集計</h2>
+      <p class="d">SharePoint に集まった全員の記録を月ごとに集計します。</p>
+      <div class="two"><div><select id="admMonth" aria-label="集計する月"></select></div><div style="flex:none;"><button class="mini" type="button" id="admLoad">読み込む</button></div></div>
+      <div id="admResult" class="hide">
+        <div class="stats" id="admStats" style="margin-top:12px;"></div>
+        <span class="lbl">メンバー別</span>
+        <div class="tblwrap"><table class="tbl" id="admMembers"></table></div>
+        <span class="lbl">案件別</span>
+        <div class="tblwrap"><table class="tbl" id="admProjects"></table></div>
+        <span class="lbl">業務区分別</span>
+        <div class="tblwrap"><table class="tbl" id="admCats"></table></div>
+        <div style="height:12px;"></div>
+        <div class="rowbtn">
+          <button class="mini" type="button" id="admCsv">全員分のCSVを保存</button>
+          <button class="mini" type="button" id="admCopy">表計算用にコピー</button>
+        </div>
+      </div>
+      <p class="d" id="admStatus" style="margin:10px 0 0;"></p>
+    </div>
+    <div class="card">
+      <h2>業務区分・案件名を配る</h2>
+      <p class="d">1行に1つずつ書きます。保存すると、全員の入力画面の選択肢がこの内容になります（すでにある記録は変わりません）。</p>
+      <label class="lbl" for="mSaku">作（作業系）の業務区分</label>
+      <textarea id="mSaku" rows="7"></textarea>
+      <label class="lbl" for="mSou">創（価値創出系）の業務区分</label>
+      <textarea id="mSou" rows="5"></textarea>
+      <label class="lbl" for="mProj">案件名</label>
+      <textarea id="mProj" rows="6" placeholder="例：A社 春キャンペーン"></textarea>
+      <div style="height:12px;"></div>
+      <button class="big" type="button" id="mSave">保存して全員に配る</button>
+      <p class="d" id="mStatus" style="margin:8px 0 0;"></p>
+    </div>
+    <div class="card">
+      <h2>初期設定</h2>
+      <p class="d">最初に1回だけ、SharePoint サイトに記録用のリストを作ります。作ったあとの権限設定は手順書（docs/SETUP-M365.md）を見てください。</p>
+      <div class="rowbtn">
+        <button class="mini" type="button" id="admCheck">接続を確認</button>
+        <button class="mini" type="button" id="admSetup">リストを作成</button>
+      </div>
+      <p class="d" id="setupStatus" style="margin:8px 0 0;white-space:pre-line;"></p>
+    </div>
+  </section>
+
   <!-- SETTINGS -->
   <section class="tabpane" id="tab-more">
+    <div class="card hide" id="acctCard">
+      <h2>アカウント</h2>
+      <p class="d" id="acctInfo" style="white-space:pre-line;"></p>
+      <div class="rowbtn">
+        <button class="mini" type="button" id="syncNowBtn">いま同期する</button>
+        <button class="mini" type="button" id="signOutBtn">サインアウト</button>
+      </div>
+      <button class="mini hide" type="button" id="reauthBtn" style="width:100%;margin-top:8px;">もう一度サインインする</button>
+    </div>
     <div class="card">
       <h2>あなたの設定</h2>
       <label class="lbl" for="nameInput">なまえ（書き出しの登録者名）</label>
@@ -186,7 +251,7 @@
     </div>
     <div class="card">
       <h2>このアプリについて</h2>
-      <p class="d">記録はすべて、お使いの端末のブラウザの中だけに保存されます。サーバーへの送信や、アクセス解析・広告はありません。オフラインでも使えます。</p>
+      <p class="d" id="aboutText">記録はすべて、お使いの端末のブラウザの中だけに保存されます。サーバーへの送信や、アクセス解析・広告はありません。オフラインでも使えます。</p>
       <p class="d" style="margin:0;">バージョン <span id="appVer"></span></p>
     </div>
     <div class="card">
@@ -260,12 +325,15 @@
   <button type="button" data-tab="log"><em aria-hidden="true">📅</em>きろく</button>
   <button type="button" data-tab="zukan"><em aria-hidden="true">📖</em>ずかん</button>
   <button type="button" data-tab="team"><em aria-hidden="true">🙌</em>なかま</button>
+  <button type="button" data-tab="admin" class="hide" id="navAdmin"><em aria-hidden="true">🗂️</em>マスタ</button>
   <button type="button" data-tab="more"><em aria-hidden="true">⚙️</em>せってい</button>
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="update hide" id="updateBar">新しいバージョンがあります <button type="button" id="updateBtn">更新する</button></div>
 <div class="confetti" id="confetti" aria-hidden="true"></div>
 
+<script src="js/config.js"></script>
+<script src="js/cloud.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
