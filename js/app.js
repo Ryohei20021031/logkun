@@ -24,14 +24,14 @@
   function blankProfile() {
     return { name: "", goal: 6, motto: "", badges: {}, offDays: {}, timer: null,
       last: { cat: SAKU[0], project: "", client: "社内", assign: "本属" }, projects: [],
-      seenStage: 0, shareCount: 0, lastBackupAt: 0, nudgeAt: 0, installDismissed: 0, projAssign: {}, updatedAt: 0 };
+      seenStage: 0, shareCount: 0, lastBackupAt: 0, nudgeAt: 0, installDismissed: 0, projAssign: {}, presets: [], quickUnit: 1, updatedAt: 0 };
   }
   function blankStore() { return { profile: blankProfile(), months: {}, tombs: [], master: null, profileSp: null, pDirty: false }; }
   var real = blankStore();
   var demoStore = null;
   var demo = false;
   function S() { return demo ? demoStore : real; }
-  var APP_VERSION = "1.2.2";
+  var APP_VERSION = "1.3.0";
   var Cloud = window.LogkunCloud || null;
   var account = null;   // サインイン中の人 { email, name }
   function cloudOn() { return !!(Cloud && Cloud.enabled()); }
@@ -154,6 +154,7 @@
     st.profile.badges = p.badges || {}; st.profile.offDays = p.offDays || {};
     st.profile.last = Object.assign(blankProfile().last, p.last || {});
     st.profile.projects = Array.isArray(p.projects) ? p.projects.slice(0, 8) : [];
+    st.profile.presets = Array.isArray(p.presets) ? p.presets.slice(0, 10) : [];
     Object.keys(o.months || {}).forEach(function (k) {
       var m = o.months[k];
       if (!/^\d{4}-\d{2}$/.test(k) || !m) return;
@@ -311,7 +312,7 @@
 
   // ===== 演出 =====
   function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("on"); }, 2600); }
-  function buzz(ms) { if (navigator.vibrate) { try { navigator.vibrate(ms || 18); } catch (e) {} } }
+  function buzz(ms) { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) { try { navigator.vibrate(ms || 18); } catch (e) {} } }
   function confetti() {
     var box = $("confetti"), colors = ["#4a9d7f", "#f2c14e", "#3a7bd5", "#e08b3e", "#ff9fb8"];
     for (var i = 0; i < 30; i++) {
@@ -510,11 +511,13 @@
     if (again) { form.date = date || today(); form.cat = entry.cat; form.kind = kindOf(entry) ? "創" : "作"; form.hours = entry.hours; form.project = entry.project || ""; form.client = entry.client || "社内"; form.assign = entry.assign || "本属"; form.memo = entry.memo || ""; }
     else if (entry) { form.date = entry.date; form.cat = entry.cat; form.kind = kindOf(entry) ? "創" : "作"; form.hours = entry.hours; form.project = entry.project || ""; form.client = entry.client || "社内"; form.assign = entry.assign || "本属"; form.memo = entry.memo || ""; }
     else { form.date = date || selectedDate; form.cat = (SAKU.indexOf(p.last.cat) !== -1 || SOU.indexOf(p.last.cat) !== -1) ? p.last.cat : SAKU[0]; form.kind = isSou(form.cat) ? "創" : "作"; form.hours = 1; form.project = p.last.project || ""; form.client = p.last.client || "社内"; form.assign = p.last.assign || "本属"; form.memo = ""; }
-    $("sheetTitle").textContent = mode === "edit" ? "記録を直す" : mode === "timer" ? "何を計測する？" : "記録を追加";
-    $("addBtn").textContent = mode === "edit" ? "この内容で更新する" : mode === "timer" ? "▶ この内容で計測を始める" : "この内容で記録する";
+    $("sheetTitle").textContent = mode === "edit" ? "記録を直す" : mode === "timer" ? "何を計測する？" : mode === "preset" ? "定型ジョブを追加" : "記録を追加";
+    $("addBtn").textContent = mode === "edit" ? "この内容で更新する" : mode === "timer" ? "▶ この内容で計測を始める" : mode === "preset" ? "定型ジョブに追加" : "この内容で記録する";
+    $("memoBlock").classList.toggle("hide", mode === "preset"); $("presetBlock").classList.toggle("hide", mode !== "preset");
+    if (mode === "preset") { $("presetLabel").value = ""; presetLabelAuto = true; }
     $("delBtn").classList.toggle("hide", mode !== "edit");
-    $("dateBlock").classList.toggle("hide", mode === "timer");
-    $("hourBlock").classList.toggle("hide", mode === "timer");
+    $("dateBlock").classList.toggle("hide", mode === "timer" || mode === "preset");
+    $("hourBlock").classList.toggle("hide", mode === "timer" || mode === "preset");
     $("dateInput").value = form.date; $("dateInput").max = today();
     $("projInput").value = form.project; $("memoInput").value = form.memo;
     syncPickedProject(); form.pickOpen = registryOn() && !form.project; pickTab = recentProjects().length ? "recent" : "client"; $("pickSearch").value = "";
@@ -626,7 +629,7 @@
     if (form.client !== cl) { form.client = cl; changed = true; }
     var pa = S().profile.projAssign || {};
     if (pa[p.name] && pa[p.name] !== form.assign) { form.assign = pa[p.name]; changed = true; }
-    renderPicker(); renderSegs(); buzz(8);
+    renderPicker(); renderSegs(); buzz(8); autoPresetLabel();
     if (changed) { flashSeg("segClient"); flashSeg("segAssign"); }
   }
   $("pickSel").addEventListener("click", function () { form.pickOpen = !form.pickOpen; renderPicker(); if (form.pickOpen) setTimeout(function () { $("pickList").scrollTop = 0; }, 0); });
@@ -634,7 +637,8 @@
   $("pickSearch").addEventListener("input", renderPicker);
   $("pickList").addEventListener("click", function (e) { var b = e.target.closest("[data-pid]"); if (!b) return; var id = b.getAttribute("data-pid"); activeProjects().forEach(function (p) { if (p.id === id) chooseProject(p); }); });
   function onCat(e) { var b = e.target.closest("[data-cat]"); if (!b) return; form.cat = b.getAttribute("data-cat"); form.kind = b.classList.contains("sou") ? "創" : "作";
-    if (form.cat === "クライアント対応" && form.client !== "クライアント") { form.client = "クライアント"; renderSegs(); flashSeg("segClient"); } renderCats(); buzz(8); }
+    if (form.cat === "クライアント対応" && form.client !== "クライアント") { form.client = "クライアント"; renderSegs(); flashSeg("segClient"); }
+    autoPresetLabel(); renderCats(); buzz(8); }
   $("catSaku").addEventListener("click", onCat); $("catSou").addEventListener("click", onCat);
   $("hourChips").addEventListener("click", function (e) { var b = e.target.closest("[data-h]"); if (!b) return; form.hours = parseFloat(b.getAttribute("data-h")); renderHourChips(); buzz(8); });
   $("hourInput").addEventListener("input", function () { var v = parseFloat(this.value); if (v > 0) { form.hours = v; Array.prototype.forEach.call(document.querySelectorAll("#hourChips .chip"), function (c) { c.classList.toggle("on", parseFloat(c.getAttribute("data-h")) === v); }); } });
@@ -677,6 +681,7 @@
   }
   $("addBtn").addEventListener("click", function () {
     var p = S().profile;
+    if (form.mode === "preset") { savePresetFromForm(); return; }
     if (!registryOn()) { form.project = $("projInput").value.trim(); form.projectId = ""; }
     form.memo = $("memoInput").value.trim();
     if (registryOn() && !form.project && form.mode !== "timer") { toast("案件を選んでください"); form.pickOpen = true; renderPicker(); $("picker").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
@@ -742,6 +747,7 @@
 
   // ===== タイマー（開始時の区分で記録。日をまたいだら日ごとに分ける） =====
   function timerTick() {
+    renderSession();
     var t = S().profile.timer;
     $("timerCancel").classList.toggle("hide", !t);
     if (!t) { $("timerLabel").textContent = ""; $("timerBtn").textContent = "▶ 計測を開始"; $("timerBtn").classList.remove("run"); return; }
@@ -1019,11 +1025,13 @@
     if (t !== lastDay) { if (selectedDate === lastDay) selectedDate = t; lastDay = t; renderAll(false); idleTalk(); }
     else timerTick();
     scheduleSync(800);
+    checkFinish();
   }
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") onResume(); });
   window.addEventListener("focus", onResume);
   setInterval(function () { if (today() !== lastDay) onResume(); }, 60000);
   window.addEventListener("storage", function (e) {
+    if (e.key === BKEY) { renderSession(); checkFinish(); return; }
     if (e.key !== storeKey() || demo || !e.newValue) return;
     try { var o = JSON.parse(e.newValue); if (o && o.profile && o.months) { real = normalize(o); renderAll(false); } } catch (err) {}
   });
@@ -1031,6 +1039,8 @@
     if (e.key !== "Escape") return;
     if ($("confirmModal").classList.contains("on")) { $("cfNo").click(); return; }
     if ($("projModal").classList.contains("on")) { $("pmCancel").click(); return; }
+    if ($("presetModal").classList.contains("on")) { $("prClose").click(); return; }
+    if ($("qSheet").classList.contains("on")) { closeQuick(); return; }
     if ($("bulkModal").classList.contains("on")) { $("bkCancel").click(); return; }
     if ($("viewModal").classList.contains("on")) { $("viewClose").click(); return; }
     if ($("evoModal").classList.contains("on")) { $("evoClose").click(); return; }
@@ -1112,7 +1122,7 @@
       if (r) real.profileSp = r.spId;
       if (R) {
         if ((R.updatedAt || 0) > (L.updatedAt || 0)) {
-          ["offDays", "goal", "motto", "last", "projects", "projAssign", "timer", "updatedAt"].forEach(function (k) { if (R[k] !== undefined) L[k] = R[k]; });
+          ["offDays", "goal", "motto", "last", "projects", "projAssign", "presets", "quickUnit", "timer", "updatedAt"].forEach(function (k) { if (R[k] !== undefined) L[k] = R[k]; });
         }
         L.badges = Object.assign({}, R.badges || {}, L.badges || {});
         L.seenStage = Math.max(L.seenStage || 0, R.seenStage || 0);
@@ -1269,7 +1279,7 @@
     hideGate();
     if (!demo) { selectedDate = today(); renderAll(false); idleTalk(); }
     if (Cloud.hello) Cloud.hello(acc).catch(function () {});
-    syncNow().then(function () { if (!demo) { checkEvolve(); maybeMigrateAnon(); } });
+    syncNow().then(function () { if (!demo) { checkEvolve(); maybeMigrateAnon(); checkFinish(); } });
   }
   // サインイン前にこの端末で記録していた分を、アカウントに引き継ぐ
   function maybeMigrateAnon() {
@@ -1557,6 +1567,188 @@
     }, function (e) { $("fbStatus").textContent = "NG：" + ((e && e.message) || "") + "\nルールを公開したか、自分が権限者に入っているか確認してください。"; });
   });
 
+
+  // ===== キンカくんとの連動（同じサイトの localStorage で受け渡し） =====
+  var BKEY = "kinka-bridge", wantJobs = false;
+  function bridge() { try { return JSON.parse(localStorage.getItem(BKEY) || "{}") || {}; } catch (e) { return {}; } }
+  function setBridge(b) { try { localStorage.setItem(BKEY, JSON.stringify(b)); } catch (e) {} }
+  function hms(ms) { var s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 3600) + ":" + pad(Math.floor(s % 3600 / 60)) + ":" + pad(s % 60); }
+  function minLab(m) { return pad(Math.floor(m / 60) % 24) + ":" + pad(m % 60); }
+  function renderSession() {
+    var b = bridge(), s = b.session, on = !!(s && s.start && s.date === today() && !demo);
+    $("sessCard").classList.toggle("hide", !on);
+    if (!on) return;
+    $("sessTime").textContent = hms(Date.now() - s.start);
+    $("sessSub").textContent = "勤務中・ログくん計測中（キンカくんで出勤 " + (s.inMin != null ? minLab(s.inMin) : "") + "）";
+  }
+  function ready() { return !demo && (!cloudOn() || !!account); }
+  function checkFinish() {
+    if (!ready()) return;
+    var b = bridge(), f = b.finish;
+    if (f && !f.done && !$("qSheet").classList.contains("on")) { openQuick({ date: f.date, workMin: f.workMin, inMin: f.inMin, outMin: f.outMin, from: "kinka" }); wantJobs = false; return; }
+    if (wantJobs) { wantJobs = false; openQuick({}); }
+  }
+
+  // ===== 定型ジョブ（1タップで時間を足す） =====
+  var Q = null, presetLabelAuto = true, presetReturn = false;
+  function presetsOf() { return (S().profile.presets || []).slice(0, 10); }
+  function shortProj(n) {
+    n = String(n || ""); var m;
+    if ((m = n.match(/^【([^】]+)】_?(.*)$/))) { var parts = m[2].split("_").filter(Boolean); return m[1] + (parts.length ? " " + parts[parts.length - 1] : ""); }
+    if ((m = n.match(/^(?:『社内』|≪全社≫)_?(.*)$/))) return m[1];
+    return n;
+  }
+  function shortCat(c) { return String(c || "").replace("会議・MTG", "MTG").replace(/（(.+)）/, "・$1").replace("データ集計・分析・考察・思考", "分析・考察"); }
+  function autoLabelFor(project, cat) {
+    var l = project ? shortProj(project) : shortCat(cat);
+    if (/^会議・MTG/.test(cat || "") && project && l.indexOf("MTG") === -1) l = "MTG " + l;
+    return l.slice(0, 16);
+  }
+  function autoPresetLabel() {
+    if (form.mode !== "preset" || !presetLabelAuto) return;
+    var proj = registryOn() ? form.project : $("projInput").value.trim();
+    $("presetLabel").value = autoLabelFor(proj, form.cat);
+  }
+  $("presetLabel").addEventListener("input", function () { presetLabelAuto = !this.value.trim(); });
+  $("projInput").addEventListener("input", autoPresetLabel);
+  function savePresetFromForm() {
+    var p = S().profile, proj = registryOn() ? form.project : $("projInput").value.trim();
+    if (registryOn() && !proj) { toast("案件を選んでください"); form.pickOpen = true; renderPicker(); return; }
+    var label = $("presetLabel").value.trim() || autoLabelFor(proj, form.cat);
+    p.presets = presetsOf();
+    if (p.presets.length >= 10) { toast("定型ジョブは10個までです"); return; }
+    p.presets.push({ id: uid(), label: label, project: proj, projectId: registryOn() ? form.projectId : "", cat: form.cat, kind: form.kind, client: form.client, assign: form.assign });
+    touchProfile(); commit(); closeSheet(); toast("定型ジョブに追加しました：" + label);
+    if (presetReturn) setTimeout(openPresets, 320);
+    if (Q) renderQuick();
+  }
+  function suggestPresets() {
+    var since = dstr(addDays(new Date(), -90)), have = {}, cnt = {}, last = {};
+    presetsOf().forEach(function (x) { have[x.project + "\u0001" + x.cat] = 1; });
+    var act = null; if (registryOn()) { act = {}; activeProjects().forEach(function (x) { act[x.name] = x; }); }
+    allEntries().forEach(function (e) {
+      if (e.date < since || !e.cat) return;
+      if (act && e.project && !act[e.project]) return;
+      var k = (e.project || "") + "\u0001" + e.cat; if (have[k]) return;
+      cnt[k] = (cnt[k] || 0) + e.hours;
+      if (!last[k] || (e.createdAt || 0) > (last[k].createdAt || 0)) last[k] = e;
+    });
+    return Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).map(function (k) {
+      var e = last[k], pj = act && e.project ? act[e.project] : null;
+      return { id: uid(), label: autoLabelFor(e.project, e.cat), project: e.project || "", projectId: pj ? pj.id : (e.projectId || ""), cat: e.cat, kind: kindOf(e) ? "創" : "作", client: e.client || "社内", assign: e.assign || "本属" };
+    });
+  }
+  function addSuggested(max) {
+    var p = S().profile, s = suggestPresets(); p.presets = presetsOf();
+    var room = Math.min(max || 10, 10 - p.presets.length), add = s.slice(0, Math.max(0, room));
+    if (!add.length) return 0;
+    p.presets = p.presets.concat(add); touchProfile(); commit(); return add.length;
+  }
+  // --- 入力シート
+  function openQuick(opt) {
+    if (!ready()) return;
+    if (sheetOpen()) closeSheet();
+    var p = S().profile, date = opt.date || (selectedDate <= today() ? selectedDate : today());
+    var existing = dayHours(date);
+    Q = { date: date, from: opt.from || "", workH: opt.workMin != null ? Math.round(opt.workMin / 60 * 4) / 4 : null, inMin: opt.inMin, outMin: opt.outMin, existing: existing, hours: {} };
+    if (!presetsOf().length) {
+      var n = addSuggested(8);
+      if (n) toast("よく使う組み合わせから定型ジョブを" + n + "個作りました（編集できます）");
+    }
+    $("qTitle").textContent = (date === today() ? "今日" : jpDate(date)) + "のジョブを入力";
+    $("qSub").textContent = Q.workH != null
+      ? "キンカくん：出勤 " + minLab(Q.inMin) + "〜退勤 " + minLab(Q.outMin) + (existing ? "／この日はすでに " + hLab(existing) + "h 記録済み" : "")
+      : (existing ? "この日はすでに " + hLab(existing) + "h 記録済みです" : "タップした回数だけ時間を記録します");
+    renderQuick();
+    $("qBackdrop").classList.add("on"); $("qSheet").classList.add("on"); $("qSheet").setAttribute("aria-hidden", "false"); $("qSheet").scrollTop = 0;
+    document.body.classList.add("locked");
+    if (!presetsOf().length) setTimeout(function () { presetReturn = true; openPresets(); }, 350);
+    say(Q.from ? "おつかれさま！今日やったことをタップしてね。" : "タップした分だけ記録するよ。", "happy", true);
+  }
+  function closeQuick() { $("qBackdrop").classList.remove("on"); $("qSheet").classList.remove("on"); $("qSheet").setAttribute("aria-hidden", "true"); document.body.classList.remove("locked"); }
+  function qTotal() { var t = 0; Object.keys(Q.hours).forEach(function (k) { t += Q.hours[k]; }); return Math.round(t * 100) / 100; }
+  function qTarget() { return Q.workH != null ? Math.max(0, Q.workH - Q.existing) : Math.max(0, S().profile.goal - Q.existing); }
+  function renderQuick() {
+    if (!Q) return;
+    var unit = +S().profile.quickUnit || 1, tot = qTotal(), tg = qTarget(), left = Math.round((tg - tot) * 100) / 100;
+    $("qWork").textContent = Q.workH != null ? hLab(Q.workH) + "h" : "目標" + hLab(S().profile.goal) + "h";
+    $("qIn").textContent = hLab(tot) + "h";
+    $("qLeft").textContent = left > 0 ? hLab(left) + "h" : left === 0 ? "ぴったり" : "+" + hLab(-left) + "h";
+    $("qLeft").className = left < 0 ? "over" : left === 0 ? "zero" : "";
+    $("qBar").style.width = (tg ? Math.min(100, tot / tg * 100) : (tot ? 100 : 0)) + "%";
+    Array.prototype.forEach.call($("qUnit").children, function (b) { b.classList.toggle("on", +b.getAttribute("data-u") === unit); });
+    var ps = presetsOf();
+    $("qGrid").innerHTML = ps.map(function (x) {
+      var h = Q.hours[x.id] || 0;
+      return '<button type="button" class="qt' + (h ? " has" : "") + (x.kind === "創" ? " sou" : "") + '" data-q="' + esc(x.id) + '"><b>' + esc(x.label) + "</b><small>" + esc(shortCat(x.cat)) + (x.project ? "／" + esc(x.project) : "") + '</small><span class="cnt">' + (h ? hLab(h) + "h" : "タップで +" + (unit === 1 ? "1h" : "30分")) + '</span><span class="minus" data-qm="' + esc(x.id) + '" role="button" aria-label="' + esc(x.label) + 'を減らす">−</span></button>';
+    }).join("") + '<button type="button" class="qt add" id="qOther"><b>＋ その他<br>（ふつうに入力）</b></button>';
+    $("qDone").textContent = tot ? "入力完了（" + hLab(tot) + "h を記録）" : "入力完了";
+    $("qDone").disabled = !tot;
+  }
+  $("qGrid").addEventListener("click", function (e) {
+    var m = e.target.closest("[data-qm]");
+    if (m) { var id0 = m.getAttribute("data-qm"), u0 = +S().profile.quickUnit || 1; Q.hours[id0] = Math.max(0, Math.round(((Q.hours[id0] || 0) - u0) * 100) / 100); if (!Q.hours[id0]) delete Q.hours[id0]; buzz(6); renderQuick(); return; }
+    if (e.target.closest("#qOther")) { var d0 = Q.date; closeQuick(); openSheet("add", null, d0); return; }
+    var b = e.target.closest("[data-q]"); if (!b) return;
+    var id = b.getAttribute("data-q"), u = +S().profile.quickUnit || 1;
+    if (qTotal() + u > 24) { toast("1日24時間までです"); return; }
+    Q.hours[id] = Math.round(((Q.hours[id] || 0) + u) * 100) / 100; buzz(10);
+    renderQuick();
+    var t = $("qGrid").querySelector('[data-q="' + id + '"]'); if (t) { t.classList.remove("pop"); void t.offsetWidth; t.classList.add("pop"); }
+    if (Q.workH != null && Math.abs(qTotal() - qTarget()) < 0.001) toast("勤務時間とぴったり！「入力完了」を押してね");
+  });
+  $("qUnit").addEventListener("click", function (e) { var b = e.target.closest("[data-u]"); if (!b) return; S().profile.quickUnit = +b.getAttribute("data-u"); touchProfile(); commit(); renderQuick(); });
+  $("qClear").addEventListener("click", function () { Q.hours = {}; renderQuick(); });
+  $("qEdit").addEventListener("click", function () { presetReturn = true; openPresets(); });
+  $("qClose").addEventListener("click", closeQuick);
+  $("qBackdrop").addEventListener("click", closeQuick);
+  $("quickBtn").addEventListener("click", function () { buzz(); openQuick({}); });
+  $("qDone").addEventListener("click", function () {
+    var tot = qTotal(); if (!tot) return;
+    var p = S().profile, made = 0, now0 = Date.now(), lastP = null;
+    presetsOf().forEach(function (x, i) {
+      var h = Q.hours[x.id]; if (!h) return;
+      var k = putEntry(S(), { _d: 1, id: uid(), date: Q.date, cat: x.cat, kind: x.kind || (isSou(x.cat) ? "創" : "作"), hours: h, project: x.project, projectId: x.projectId || "", client: x.client, assign: x.assign, memo: "", backfill: Q.date !== today(), src: "quick", createdAt: now0 + i, updatedAt: now0 });
+      touchMonth(k); made++; lastP = x; rememberProject(x.project);
+    });
+    if (lastP) p.last = { cat: lastP.cat, project: lastP.project, projectId: lastP.projectId, client: lastP.client, assign: lastP.assign };
+    touchProfile(); commit();
+    var fromKinka = Q.from === "kinka", date = Q.date, diff = Q.workH != null ? Math.round((Q.workH - Q.existing - tot) * 100) / 100 : 0;
+    if (fromKinka) { var b = bridge(); if (b.finish) { b.finish.done = true; b.finish.recorded = tot; setBridge(b); } }
+    closeQuick(); selectedDate = date; renderAll(true); confetti(); buzz([10, 40, 10, 40, 30]);
+    $("dnPic").innerHTML = mascotSVG(stageIndex(recordDays()), "happy");
+    $("dnText").textContent = hLab(tot) + "h（" + made + "件）を記録しました。" + (diff > 0 ? "勤務時間より " + hLab(diff) + "h 少なめです。" : diff < 0 ? "勤務時間より " + hLab(-diff) + "h 多めです。" : "") + "おつかれさまでした！";
+    $("dnKinka").classList.toggle("hide", !fromKinka);
+    $("dnStay").textContent = fromKinka ? "ログくんで見る" : "とじる";
+    $("doneModal").classList.add("on");
+    Q = null;
+  });
+  $("dnStay").addEventListener("click", function () { $("doneModal").classList.remove("on"); checkEvolve(); });
+  // --- 定型ジョブの編集
+  function openPresets() { renderPresets(); $("presetModal").classList.add("on"); }
+  function renderPresets() {
+    var ps = presetsOf();
+    $("prList").innerHTML = ps.length ? ps.map(function (x, i) {
+      return '<li><div class="pl"><b>' + esc(x.label) + "</b><small>" + esc(shortCat(x.cat)) + "／" + esc(x.project || "案件なし") + "／" + esc(x.client) + '</small></div><button type="button" data-pu="' + i + '" aria-label="上へ"' + (i ? "" : " disabled") + '>↑</button><button type="button" data-pn="' + i + '" aria-label="名前を変える">名前</button><button type="button" class="del" data-px="' + i + '" aria-label="削除">✕</button></li>';
+    }).join("") : '<li class="none">まだありません。「よく使う組み合わせから作る」か「＋ 追加」で作ってください。</li>';
+    $("prAdd").disabled = ps.length >= 10;
+  }
+  $("prList").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var p = S().profile, ps = presetsOf(), i;
+    if (b.hasAttribute("data-pu")) { i = +b.getAttribute("data-pu"); if (i > 0) { var t = ps[i - 1]; ps[i - 1] = ps[i]; ps[i] = t; } }
+    else if (b.hasAttribute("data-px")) { i = +b.getAttribute("data-px"); ps.splice(i, 1); }
+    else if (b.hasAttribute("data-pn")) { i = +b.getAttribute("data-pn"); var nm = window.prompt("ボタンに出す名前（16文字まで）", ps[i].label); if (nm == null) return; nm = nm.trim().slice(0, 16); if (!nm) return; ps[i].label = nm; }
+    p.presets = ps; touchProfile(); commit(); renderPresets(); if (Q) renderQuick();
+  });
+  $("prAdd").addEventListener("click", function () { $("presetModal").classList.remove("on"); presetReturn = true; openSheet("preset"); });
+  $("prAuto").addEventListener("click", function () {
+    var n = addSuggested(10);
+    toast(n ? n + "個追加しました" : "追加できる組み合わせがありません（記録がたまると作れます）");
+    renderPresets(); if (Q) renderQuick();
+  });
+  $("prClose").addEventListener("click", function () { $("presetModal").classList.remove("on"); presetReturn = false; if (Q) renderQuick(); });
+
   // ===== 起動 =====
   if (location.hash === "#demo") { demoStore = seedDemo(); demo = true; }
   if (cloudOn()) { applyMaster(); startCloud(); }
@@ -1565,6 +1757,8 @@
   if (demo) say("デモだよ。今日の分をつけると、次のすがたに育つよ！", "proud"); else idleTalk();
   setInterval(function () { if ($("tab-home").classList.contains("on") && !$("sheet").classList.contains("on")) idleTalk(); }, 22000);
   window.addEventListener("hashchange", function () { if (location.hash === "#demo" && !demo) enterDemo(); });
+  if (!cloudOn() && !demo) setTimeout(checkFinish, 400);
+  if (location.hash === "#jobs") { wantJobs = true; try { history.replaceState(null, "", location.pathname); } catch (e) {} if (!cloudOn()) setTimeout(checkFinish, 450); }
   if (location.hash === "#add" && !demo) { try { history.replaceState(null, "", location.pathname); } catch (e) {} setTimeout(function () { openSheet("add"); }, 300); }
   requestPersist();
 })();

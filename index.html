@@ -78,6 +78,10 @@
       <p class="d" style="margin:4px 0 8px;">記録はこの端末の中だけにあります。機種変更や故障に備えて、ときどき書き出しておきましょう。</p>
       <div class="rowbtn"><button class="mini" type="button" id="nudgeGo">バックアップする</button><button class="mini" type="button" id="nudgeLater">あとで</button></div>
     </div>
+    <div class="card session hide" id="sessCard">
+      <div class="sess-row"><span class="sess-dot"></span><div class="sess-t"><b id="sessTime">0:00:00</b><small id="sessSub">勤務中（キンカくんで出勤）</small></div>
+      <a class="mini" href="kinka.html" id="sessKinka">⏰ 退勤する</a></div>
+    </div>
     <div class="card" style="padding-top:12px;">
       <div class="stage">
         <div class="bubble" id="bubble" aria-live="polite">こんにちは！</div>
@@ -101,9 +105,12 @@
       <div style="height:14px;"></div>
       <button class="big" type="button" id="openSheet">✏️ 今すぐ記録する</button>
       <div style="height:8px;"></div>
+      <button class="big quick" type="button" id="quickBtn">⚡ 定型ジョブでまとめて入力</button>
+      <div style="height:8px;"></div>
       <button class="big timer" type="button" id="timerBtn">▶ 計測を開始</button>
       <p class="d" id="timerLabel" style="text-align:center;margin:8px 0 0;"></p>
       <button type="button" class="linkbtn hide" id="timerCancel" style="display:block;margin:4px auto 0;">計測を取り消す</button>
+      <a class="kinka-link" href="kinka.html">⏰ キンカくん（勤怠）をひらく</a>
     </div>
     <div class="card">
       <h2 id="dayTitle">今日の記録</h2>
@@ -348,13 +355,61 @@
     <div><span class="lbl" style="margin-top:0;">相手</span><div class="seg" id="segClient"><button type="button" data-v="社内">社内</button><button type="button" data-v="クライアント">クライアント</button></div></div>
     <div><span class="lbl" style="margin-top:0;">所属</span><div class="seg" id="segAssign"><button type="button" data-v="本属">本属</button><button type="button" data-v="兼務">兼務</button></div></div>
   </div>
-  <label class="lbl" for="memoInput">作業内容（なくてもOK）</label>
-  <input type="text" id="memoInput" placeholder="例：週次レポートの作成" maxlength="80" enterkeyhint="done">
+  <div id="memoBlock">
+    <label class="lbl" for="memoInput">作業内容（なくてもOK）</label>
+    <input type="text" id="memoInput" placeholder="例：週次レポートの作成" maxlength="80" enterkeyhint="done">
+  </div>
+  <div id="presetBlock" class="hide">
+    <label class="lbl" for="presetLabel">ボタンに出す名前（短く）</label>
+    <input type="text" id="presetLabel" maxlength="16" placeholder="例：セブン" enterkeyhint="done">
+  </div>
   <div style="height:16px;"></div>
   <button class="big" type="button" id="addBtn">この内容で記録する</button>
   <div style="height:8px;"></div>
   <button class="mini danger hide" type="button" id="delBtn" style="width:100%;">この記録を削除</button>
 </div>
+
+<!-- QUICK JOB SHEET -->
+<div class="backdrop" id="qBackdrop"></div>
+<div class="sheet qsheet" id="qSheet" role="dialog" aria-modal="true" aria-labelledby="qTitle" aria-hidden="true">
+  <div class="grip"></div>
+  <button class="close" type="button" id="qClose" aria-label="閉じる">×</button>
+  <h3 id="qTitle">今日のジョブを入力</h3>
+  <p class="d" id="qSub" style="text-align:center;margin:0 0 8px;"></p>
+  <div class="qsum">
+    <div><span>勤務</span><b id="qWork">-</b></div>
+    <div><span>入力</span><b id="qIn">0h</b></div>
+    <div><span>のこり</span><b id="qLeft">-</b></div>
+  </div>
+  <div class="gbar" style="max-width:none;margin:8px 0 10px;"><i id="qBar" style="width:0%"></i></div>
+  <div class="qunit"><span>1タップ＝</span><div class="seg" id="qUnit"><button type="button" data-u="1">1時間</button><button type="button" data-u="0.5">30分</button></div></div>
+  <div class="qgrid" id="qGrid"></div>
+  <div class="qfoot">
+    <button class="linkbtn" type="button" id="qEdit">定型ジョブを編集</button>
+    <button class="linkbtn" type="button" id="qClear">やり直す</button>
+  </div>
+  <button class="big" type="button" id="qDone">入力完了</button>
+</div>
+
+<!-- PRESET EDITOR -->
+<div class="modal" id="presetModal" role="dialog" aria-modal="true" aria-labelledby="prHead"><div class="mbox wide">
+  <h3 id="prHead">定型ジョブ</h3>
+  <p style="text-align:left;">毎日のようにやる仕事を5〜10個登録しておくと、タップだけで記録できます。上から順にボタンに並びます。</p>
+  <ul class="prlist" id="prList"></ul>
+  <div class="rowbtn" style="margin-top:10px;"><button class="mini" type="button" id="prAuto">よく使う組み合わせから作る</button><button class="mini on" type="button" id="prAdd">＋ 追加</button></div>
+  <div style="height:10px;"></div>
+  <button class="mini" type="button" id="prClose" style="width:100%;">とじる</button>
+</div></div>
+
+<!-- DONE -->
+<div class="modal" id="doneModal" role="dialog" aria-modal="true" aria-labelledby="dnTitle"><div class="mbox">
+  <div style="width:150px;height:150px;margin:0 auto;" id="dnPic"></div>
+  <h3 id="dnTitle">入力完了！</h3>
+  <p id="dnText"></p>
+  <a class="big" href="kinka.html" id="dnKinka" style="text-decoration:none;">⏰ キンカくんに戻る</a>
+  <div style="height:8px;"></div>
+  <button class="mini" type="button" id="dnStay" style="width:100%;">ログくんで見る</button>
+</div></div>
 
 <!-- MODALS -->
 <div class="modal" id="evoModal" role="dialog" aria-modal="true" aria-labelledby="evoTitle"><div class="mbox">

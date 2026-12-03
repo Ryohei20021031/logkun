@@ -1,8 +1,12 @@
 /* ログくん Service Worker：アプリ本体をキャッシュしてオフラインでも開けるようにする */
-var VERSION = "logkun-v1.2.2";
+var VERSION = "logkun-v1.3.0";
 var ASSETS = [
   "./",
   "./index.html",
+  "./kinka.html",
+  "./kinka.webmanifest",
+  "./icons/kinka-192.png",
+  "./icons/kinka-180.png",
   "./css/app.css",
   "./js/config.js",
   "./js/cloud.js",
@@ -41,7 +45,8 @@ self.addEventListener("fetch", function (e) {
   if (url.origin !== self.location.origin) return;
   // ページ本体は index.html のキャッシュを返す（JS/CSS と版をそろえるため。更新は VERSION を上げて配る）
   if (req.mode === "navigate") {
-    e.respondWith(caches.match("./index.html").then(function (hit) { return hit || fetch(req); }));
+    var page = /kinka\.html$/.test(url.pathname) ? "./kinka.html" : "./index.html";
+    e.respondWith(caches.match(page).then(function (hit) { return hit || fetch(req); }));
     return;
   }
   // 接続設定はネット優先（管理者の追加などをすぐ反映するため）
