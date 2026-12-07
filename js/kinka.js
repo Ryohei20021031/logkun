@@ -1,7 +1,7 @@
 /* キンカくん（勤怠・プロトタイプ）— ログくんと同じアプリの中で動く */
 (function () {
   "use strict";
-  var KEY = "kinka-scope-v5";
+  var KEY = "kinka-scope-v6";
   var $ = function (id) { return document.getElementById(id); };
   var WD = ["日","月","火","水","木","金","土"];
   var DIV = "データソリューションユニット";
@@ -69,11 +69,11 @@
     var past = Object.keys(st.days).filter(function (x) { return x < t && st.days[x].in != null; }).sort();
     if (past[0]) { var d0 = st.days[past[0]], e0 = pat(d0.pat).e; if (d0.out > e0) st.reqs.push({ id: uid(), type: "時間外勤務申請", who: EMP.name, date: past[0], sub: "予定後時間外勤務", from: e0, to: d0.out, msg: MSG, status: "承認" }); }
     var fut = Object.keys(st.days).filter(function (x) { return x > t && !isOffDay(x); }).sort();
-    if (fut.length > 3) st.reqs.push({ id: uid(), type: "スケジュール申請（一括）", who: EMP.name, date: fut[1], items: [{ date: fut[1], pat: "有休" }, { date: fut[2], pat: "在宅勤務（基本9-18）" }, { date: fut[3], pat: "基本（9-18）", half: "午後半休", halfType: "有休" }], msg: MSG, status: "申請中" });
+    if (fut.length > 3) st.reqs.push({ id: uid(), type: "シフト申請", who: EMP.name, date: fut[1], items: [{ date: fut[1], pat: "有休" }, { date: fut[2], pat: "在宅勤務（基本9-18）" }, { date: fut[3], pat: "基本（9-18）", half: "午後半休", halfType: "有休" }], msg: MSG, status: "申請中" });
     var ref = past[past.length - 1] || t;
     st.reqs.push({ id: uid(), type: "時間外勤務申請", who: "メンバーA", date: ref, sub: "予定後時間外勤務", from: 1140, to: 1230, msg: "納品前の確認のため", status: "申請中" });
     st.reqs.push({ id: uid(), type: "打刻申請", who: "メンバーB", date: ref, rows: [{ kind: "退勤", t: 1145 }], msg: "打刻を忘れたため", status: "申請中" });
-    if (fut.length > 6) st.reqs.push({ id: uid(), type: "スケジュール申請（一括）", who: "メンバーC", date: fut[4], items: [{ date: fut[4], pat: "在宅勤務（基本9-18）" }, { date: fut[5], pat: "在宅勤務（基本9-18）" }, { date: fut[6], pat: "B（11-20）" }], msg: MSG, status: "申請中" });
+    if (fut.length > 6) st.reqs.push({ id: uid(), type: "シフト申請", who: "メンバーC", date: fut[4], items: [{ date: fut[4], pat: "在宅勤務（基本9-18）" }, { date: fut[5], pat: "在宅勤務（基本9-18）" }, { date: fut[6], pat: "B（11-20）" }], msg: MSG, status: "申請中" });
     return st;
   }
   var S;
@@ -108,7 +108,7 @@
   function schedLabel(d) { if (!d || !d.pat) return ""; return d.pat + (d.half ? "＋" + d.half + (d.halfType && d.halfType !== "有休" ? "（" + d.halfType + "）" : "") : ""); }
   function approvedOT(ds) { return S.reqs.filter(function (r) { return r.who === EMP.name && r.date === ds && r.type === "時間外勤務申請" && r.status === "承認"; }).reduce(function (a, r) { return a + Math.max(0, r.to - r.from); }, 0); }
   function hasReq(ds, type, sub) { return S.reqs.some(function (r) { return r.who === EMP.name && r.date === ds && r.type === type && (!sub || r.sub === sub) && r.status !== "却下"; }); }
-  function pendingSchedFor(ds) { var hit = null; S.reqs.forEach(function (r) { if (r.who === EMP.name && r.type === "スケジュール申請（一括）" && (r.status === "申請中" || r.status === "確認中" || r.status === "反映待ち")) r.items.forEach(function (it) { if (it.date === ds) hit = it; }); }); return hit; }
+  function pendingSchedFor(ds) { var hit = null; S.reqs.forEach(function (r) { if (r.who === EMP.name && r.type === "シフト申請" && (r.status === "申請中" || r.status === "確認中" || r.status === "反映待ち")) r.items.forEach(function (it) { if (it.date === ds) hit = it; }); }); return hit; }
   function calc(ds) {
     var d = S.days[ds] || {}, p = d.pat ? pat(d.pat) : null, r = { shotei: 0, ot: 0, brk: 0, total: 0, late: 0, early: 0, after: 0, before: 0 };
     if (!p || p.kind !== "shift" || d.in == null || d.out == null) return r;
@@ -232,14 +232,14 @@
   function reqDetail(r) {
     if (r.type === "時間外勤務申請") return r.sub + " " + hm(r.from) + "〜" + hm(r.to) + "（" + dur(r.to - r.from) + "）";
     if (r.type === "打刻申請") return r.rows.map(function (x) { return x.kind + " " + hm(x.t); }).join("、");
-    if (r.type === "スケジュール申請（一括）") return r.items.length + "日分：" + r.items.slice(0, 3).map(itemLabel).join("、") + (r.items.length > 3 ? " ほか" : "");
+    if (r.type === "シフト申請") return r.items.length === 1 ? itemLabel(r.items[0]).replace(/^\S+\s/, "") : r.items.length + "日分：" + r.items.slice(0, 3).map(itemLabel).join("、") + (r.items.length > 3 ? " ほか" : "");
     return "";
   }
   function renderMgr() {
     var pend = S.reqs.filter(function (r) { return r.status === "申請中"; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     $("k_pending").innerHTML = pend.length ? pend.map(function (r) {
-      var detail = r.type === "スケジュール申請（一括）" ? r.items.map(function (it) { return "<div>・" + esc(itemLabel(it)) + "</div>"; }).join("") : esc(reqDetail(r));
-      return '<li><div class="row"><span class="ttl">' + esc(r.who) + "：" + esc(r.type) + '</span></div><div class="sub">' + (r.type === "スケジュール申請（一括）" ? "" : jp(r.date) + "　") + detail + "<div>" + esc(r.msg || "") + '</div></div><div class="ap"><button type="button" class="y" data-ok="' + r.id + '">承認</button><button type="button" class="n" data-ng="' + r.id + '">却下</button></div></li>';
+      var detail = r.type === "シフト申請" ? r.items.map(function (it) { return "<div>・" + esc(itemLabel(it)) + "</div>"; }).join("") : esc(reqDetail(r));
+      return '<li><div class="row"><span class="ttl">' + esc(r.who) + "：" + esc(r.type) + '</span></div><div class="sub">' + (r.type === "シフト申請" ? "" : jp(r.date) + "　") + detail + "<div>" + esc(r.msg || "") + '</div></div><div class="ap"><button type="button" class="y" data-ok="' + r.id + '">承認</button><button type="button" class="n" data-ng="' + r.id + '">却下</button></div></li>';
     }).join("") : '<li class="sub">承認待ちはありません。</li>';
     $("k_bulkOk").disabled = !pend.length;
     var b = $("k_badge"); b.textContent = pend.length; b.classList.toggle("hide", !pend.length);
@@ -327,93 +327,92 @@
   function copyText(text) { return new Promise(function (ok, ng) { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, ng); else ng(); }); }
   function dayChips(days) { return days.map(function (d) { return { v: d, l: jp(d) }; }); }
   // 勤革時で出す申請：コピーして（本番は勤革時の該当画面を開く）、出たかはAPIで自動確認
-  function sendToKot(r, text, kindPath) {
+  function sendToKot(r, text, kindPath, keepOpen) {
     copyText(text).then(function () { toast("内容をコピーしました。勤革時で貼って申請してください（デモでは開かず、数秒後に申請が出た扱いにします）"); }, function () { toast("勤革時で申請してください（デモでは数秒後に申請が出た扱いにします）"); });
-    r.status = "確認中"; S.reqs.push(r); save(); closeSheet(); renderAll();
+    r.status = "確認中"; S.reqs.push(r); save(); if (keepOpen) keepOpen(); else closeSheet(); renderAll();
     setTimeout(function () {
       if (r.status !== "確認中") return;
       r.status = "申請中";
       api("GET", "/requests/" + kindPath + "/" + r.date.slice(0, 7), r.type + "が勤革時に出ていることを確認", false);
       save(); renderAll(); toast("勤革時に" + r.type + "が出たのを確認しました");
+      if (keepOpen && $("k_sheet").classList.contains("on") && $("k_cal")) keepOpen();
     }, 3500);
   }
 
-  // ===== シフト申請（一括）：在宅・有休・半休もパターンの一つとして =====
-  function openBulk(preDate) {
-    var p = periodOf(preDate || today());
-    if (!preDate && toDate(p.e) - toDate(today()) < 7 * 86400000) p = nextPeriod(p);
-    var st = { p: p, brush: "在宅勤務（基本9-18）", half: "", draft: {}, msg: MSG };
-    function quick() {
+  // ===== シフト申請（カレンダーで日を選んで、その日だけ申請） =====
+  function shortPat(id, half) {
+    if (!id) return "";
+    var s = id === "在宅勤務（基本9-18）" ? "在宅" : id === "基本（9-18）" ? "基本" : /^[A-R]（/.test(id) ? id.charAt(0) : id.replace(/（.*$/, "").slice(0, 3);
+    return half ? s + (half === "午前半休" ? "・前休" : "・後休") : s;
+  }
+  function patTime(x) { return x && x.kind === "shift" ? hm(x.s) + "-" + hm(x.e) : ""; }
+  function openShiftCal(preDate) {
+    var base = toDate(preDate || today());
+    var st = { y: base.getFullYear(), m: base.getMonth(), sel: preDate && preDate >= today() && !isOffDay(preDate) ? preDate : "", pick: "", half: "" };
+    function favs() {
       var cnt = {}; Object.keys(S.days).forEach(function (ds) { var x = S.days[ds].pat; if (x && pat(x) && pat(x).kind === "shift") cnt[x] = (cnt[x] || 0) + 1; });
       var arr = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; });
       ["基本（9-18）", "在宅勤務（基本9-18）"].forEach(function (x) { if (arr.indexOf(x) < 0) arr.push(x); });
-      return arr.slice(0, 5).concat(["有休"]);
+      return arr.slice(0, 5);
     }
-    function brushChips() {
-      var q = quick();
-      var h = '<div class="grp">よく使う</div><div class="chips" data-brush-group="1">' + q.map(function (id) { var x = pat(id); return '<button type="button" class="chip ' + (x.kind === "shift" ? "shift" : x.kind) + (st.brush === id && !st.half ? " on" : "") + '" data-brush="' + esc(id) + '">' + esc(id) + (x.bal && S.bal[x.bal] != null ? "<small>残 " + S.bal[x.bal] + "日</small>" : "") + "</button>"; }).join("") +
-        '<button type="button" class="chip leave' + (st.half === "午前半休" ? " on" : "") + '" data-half="午前半休">午前半休<small>有休0.5日</small></button><button type="button" class="chip leave' + (st.half === "午後半休" ? " on" : "") + '" data-half="午後半休">午後半休<small>有休0.5日</small></button></div>';
-      h += '<div class="grp">ほかのパターン</div><select class="tin" id="k_brushSel"><option value="">一覧から選ぶ…</option>' + PATTERNS.filter(function (x) { return q.indexOf(x.id) < 0; }).map(function (x) { return '<option value="' + esc(x.id) + '"' + (st.brush === x.id && !st.half ? " selected" : "") + ">" + esc(x.name) + (x.kind === "shift" ? "（" + hm(x.s) + "-" + hm(x.e) + "）" : "") + "</option>"; }).join("") + "</select>";
+    function cal() {
+      var first = new Date(st.y, st.m, 1), lead = (first.getDay() + 6) % 7, days = new Date(st.y, st.m + 1, 0).getDate(), t = today(), h = "";
+      h += ["月", "火", "水", "木", "金", "土", "日"].map(function (w, i) { return '<div class="cw' + (i === 5 ? " sat" : i === 6 ? " sun" : "") + '">' + w + "</div>"; }).join("");
+      for (var i = 0; i < lead; i++) h += '<div class="cd blank"></div>';
+      for (var d = 1; d <= days; d++) {
+        var ds = dstr(new Date(st.y, st.m, d)), off = isOffDay(ds), past = ds < t, cur = S.days[ds] || blankDay(ds), pend = pendingSchedFor(ds);
+        var cls = "cd" + (off ? " off" : "") + (past ? " past" : "") + (ds === t ? " tdy" : "") + (ds === st.sel ? " sel" : "") + (pend ? " pend" : "");
+        var lab = pend ? "→" + shortPat(pend.pat, pend.half) : off ? "" : shortPat(cur.pat, cur.half);
+        var dis = off || past || pend;
+        h += '<button type="button" class="' + cls + '" data-cd="' + ds + '"' + (dis ? " disabled" : "") + '><b>' + d + "</b><span>" + esc(lab) + "</span></button>";
+      }
       return h;
     }
-    function rowsHTML() {
-      var out = [];
-      for (var d = toDate(st.p.s); dstr(d) <= st.p.e; d = addDays(d, 1)) {
-        var ds = dstr(d); if (isOffDay(ds)) continue;
-        var cur = S.days[ds] || blankDay(ds), dr = st.draft[ds], pend = pendingSchedFor(ds), past = ds < today() || !!pend;
-        var curL = (schedLabel(cur) || "なし").replace("（基本9-18）", ""), newL = dr ? (dr.half ? (cur.pat || "基本（9-18）").replace("（基本9-18）", "") + "＋" + dr.half : dr.pat.replace("（基本9-18）", "")) : "";
-        out.push('<button type="button" class="brow' + (dr ? " chg" : "") + (past ? " past" : "") + '" data-ds="' + ds + '"' + (past ? " disabled" : "") + '><span class="bd">' + jp(ds) + '</span><span class="bc">' + esc(curL) + "</span>" + (pend ? '<span class="bn">申請中 → ' + esc((pend.half ? pend.pat + "＋" + pend.half : pend.pat).replace("（基本9-18）", "")) + "</span>" : "") + (dr ? '<span class="bn">→ ' + esc(newL) + "</span>" : "") + "</button>");
-      }
-      return out.join("");
+    function panel() {
+      if (!st.sel) return '<p class="d center" style="margin:12px 0 0;">変えたい日をタップしてください</p>';
+      var cur = S.days[st.sel] || blankDay(st.sel), cp = pat(cur.pat), f = favs(), h = "";
+      h += '<div class="cpanel"><div class="cphead"><b>' + jp(st.sel) + '</b><span>いまの予定：' + esc(schedLabel(cur) || "なし") + "</span></div>";
+      h += '<div class="grp">勤務パターン</div><div class="chips">' + f.map(function (id) { var x = pat(id); return '<button type="button" class="chip shift' + (st.pick === id && !st.half ? " on" : "") + '" data-pk="' + esc(id) + '">' + esc(shortPat(id)) + "<small>" + patTime(x) + "</small></button>"; }).join("") + "</div>";
+      h += '<div class="grp">休み</div><div class="chips">' +
+        '<button type="button" class="chip leave' + (st.pick === "有休" && !st.half ? " on" : "") + '" data-pk="有休">有休<small>残 ' + S.bal["有休"] + "日</small></button>" +
+        (cp && cp.kind === "shift" ? '<button type="button" class="chip leave' + (st.half === "午前半休" ? " on" : "") + '" data-hf="午前半休">午前半休<small>有休0.5日</small></button><button type="button" class="chip leave' + (st.half === "午後半休" ? " on" : "") + '" data-hf="午後半休">午後半休<small>有休0.5日</small></button>' : "") + "</div>";
+      h += '<select class="tin" id="k_calOther" style="margin-top:10px;"><option value="">ほかのパターン・休暇…</option>' + PATTERNS.filter(function (x) { return f.indexOf(x.id) < 0 && x.id !== "有休"; }).map(function (x) { return '<option value="' + esc(x.id) + '"' + (st.pick === x.id && !st.half ? " selected" : "") + ">" + esc(x.name) + (x.kind === "shift" ? "（" + patTime(x) + "）" : "") + "</option>"; }).join("") + "</select>";
+      var ok = st.half || (st.pick && st.pick !== cur.pat);
+      var to = st.half ? shortPat(cur.pat) + "＋" + st.half : st.pick;
+      h += '<button class="big" type="button" id="k_calGo"' + (ok ? "" : " disabled") + ">" + (ok ? jp(st.sel) + " を「" + esc(to) + "」で申請" : "パターンを選んでください") + "</button></div>";
+      return h;
     }
     function draw() {
-      $("k_bkPeriod").textContent = periodLabel(st.p);
-      $("k_bkBrush").innerHTML = brushChips();
-      $("k_bkRows").innerHTML = rowsHTML();
-      var n = Object.keys(st.draft).length;
-      $("k_bkGo").disabled = !n; $("k_bkGo").textContent = n ? "勤革時に一括申請する（" + n + "日分）" : "日付を押してパターンを当てはめてください";
-      $("k_bkCur").textContent = st.half ? "いま選んでいるもの：" + st.half + "（有休）" : "いま選んでいるもの：" + st.brush;
+      $("k_calTitle").textContent = st.y + "年" + (st.m + 1) + "月";
+      $("k_cal").innerHTML = cal();
+      $("k_calPanel").innerHTML = panel();
     }
-    openSheet('<h3>🗓 シフト申請（一括）</h3><p class="d" style="text-align:center;">パターンを選んで、日付を押していくだけ。在宅・有休・半休も同じです</p>' +
-      '<div class="period"><button type="button" id="k_bkPrev">‹</button><b id="k_bkPeriod"></b><button type="button" id="k_bkNext">›</button></div>' +
-      '<div id="k_bkBrush"></div><p class="d" id="k_bkCur" style="margin:8px 0 0;font-weight:800;color:var(--main-d);"></p>' +
-      '<div class="krow" style="margin-top:8px;"><button type="button" class="mini" id="k_bkAll">残りの平日に全部当てる</button><button type="button" class="mini" id="k_bkClr">やり直す</button></div>' +
-      '<div id="k_bkRows" class="brows"></div>' +
-      '<span class="lbl">申請メッセージ</span>' + chipsHTML("msg", [MSG, "業務都合のため", "私用のため"].map(function (m) { return { v: m, l: m }; }), st.msg) +
-      '<div style="height:12px;"></div><button class="big" type="button" id="k_bkGo"></button>' +
-      '<div class="knote">勤革時のAPIでは申請を作れないため、送信は勤革時のスケジュール申請（一括）で1回行います。内容は勤革時の一括画面と同じ日付順でコピーします。出たかどうかはキンカくんが自動で確認し、上長は承認タブから1タップで承認できます（勤革時の承認として残ります）。</div>');
+    openSheet('<h3>シフト申請</h3>' +
+      '<div class="period" style="margin-top:6px;"><button type="button" id="k_calPrev" aria-label="前の月">‹</button><b id="k_calTitle"></b><button type="button" id="k_calNext" aria-label="次の月">›</button></div>' +
+      '<div class="cal" id="k_cal"></div><div id="k_calPanel"></div>' +
+      '<p class="knote">申請の内容はコピーされます。勤革時の申請画面に貼って出してください（デモでは数秒後に「申請中」になります）。</p>');
     var root = $("k_sheetBody");
-    bindChips(root, st);
     root.addEventListener("click", function (e) {
-      var b = e.target.closest("[data-brush]"), h = e.target.closest("[data-half]"), r = e.target.closest("[data-ds]");
-      if (b) { st.brush = b.getAttribute("data-brush"); st.half = ""; draw(); return; }
-      if (h) { st.half = h.getAttribute("data-half"); draw(); return; }
-      if (r && !r.disabled) {
-        var ds = r.getAttribute("data-ds"), cur = S.days[ds] || blankDay(ds);
-        if (st.draft[ds] && ((st.half && st.draft[ds].half === st.half) || (!st.half && st.draft[ds].pat === st.brush && !st.draft[ds].half))) { delete st.draft[ds]; draw(); return; }
-        if (st.half) { var cp = pat(cur.pat); if (!cp || cp.kind !== "shift") { toast("勤務の予定がない日は半休にできません"); return; } st.draft[ds] = { date: ds, pat: cur.pat, half: st.half, halfType: "有休" }; }
-        else st.draft[ds] = { date: ds, pat: st.brush };
-        draw();
-      }
+      var d = e.target.closest("[data-cd]"), k = e.target.closest("[data-pk]"), hf = e.target.closest("[data-hf]");
+      if (d && !d.disabled) { st.sel = d.getAttribute("data-cd"); st.pick = ""; st.half = ""; draw(); setTimeout(function () { var pn = $("k_calPanel"); if (pn && pn.scrollIntoView) pn.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, 30); return; }
+      if (k) { st.pick = k.getAttribute("data-pk"); st.half = ""; draw(); return; }
+      if (hf) { st.half = hf.getAttribute("data-hf"); st.pick = ""; draw(); return; }
+      if (e.target.closest("#k_calGo")) submit();
     });
-    root.addEventListener("change", function (e) { if (e.target.id === "k_brushSel" && e.target.value) { st.brush = e.target.value; st.half = ""; draw(); } });
-    $("k_bkPrev").onclick = function () { st.p = periodOf(dstr(addDays(toDate(st.p.s), -1))); draw(); };
-    $("k_bkNext").onclick = function () { st.p = nextPeriod(st.p); draw(); };
-    $("k_bkClr").onclick = function () { st.draft = {}; draw(); };
-    $("k_bkAll").onclick = function () {
-      for (var d = toDate(st.p.s); dstr(d) <= st.p.e; d = addDays(d, 1)) { var ds = dstr(d); if (isOffDay(ds) || ds < today() || st.draft[ds] || pendingSchedFor(ds)) continue; var cur = S.days[ds] || blankDay(ds); if (st.half) { if (pat(cur.pat) && pat(cur.pat).kind === "shift") st.draft[ds] = { date: ds, pat: cur.pat, half: st.half, halfType: "有休" }; } else st.draft[ds] = { date: ds, pat: st.brush }; }
-      draw();
-    };
-    $("k_bkGo").onclick = function () {
-      var items = Object.keys(st.draft).sort().map(function (k) { return st.draft[k]; });
-      if (!items.length) return;
-      var need = items.reduce(function (a, it) { return a + (it.half ? 0.5 : it.pat === "有休" ? 1 : 0); }, 0);
-      var held = 0; S.reqs.forEach(function (r) { if (r.who === EMP.name && r.type === "スケジュール申請（一括）" && (r.status === "申請中" || r.status === "確認中" || r.status === "反映待ち")) r.items.forEach(function (it) { held += it.half ? 0.5 : it.pat === "有休" ? 1 : 0; }); });
-      if (need + held > (S.bal["有休"] || 0)) { toast("有休が足りません（残り " + S.bal["有休"] + "日、うち申請中 " + held + "日）"); return; }
-      var text = "【スケジュール申請（一括）】" + periodLabel(st.p) + "\n" + items.map(function (it) { var x = pat(it.pat); return it.date.replace(/-/g, "/") + "　" + (it.half ? "半休種別：" + it.half + "（" + it.halfType + "）" : "パターン：" + it.pat + (x && x.kind === "shift" ? "（" + hhmm(x.s) + "-" + hhmm(x.e) + "）" : "")); }).join("\n") + "\n申請メッセージ：" + st.msg;
-      sendToKot({ id: uid(), type: "スケジュール申請（一括）", who: EMP.name, date: items[0].date, items: items, msg: st.msg, status: "確認中" }, text, "schedules");
-      say("勤革時に出したら、あとは上長の承認を待つだけ。", "happy", true);
-    };
+    root.addEventListener("change", function (e) { if (e.target.id === "k_calOther" && e.target.value) { st.pick = e.target.value; st.half = ""; draw(); } });
+    $("k_calPrev").onclick = function () { st.m--; if (st.m < 0) { st.m = 11; st.y--; } draw(); };
+    $("k_calNext").onclick = function () { st.m++; if (st.m > 11) { st.m = 0; st.y++; } draw(); };
+    function submit() {
+      var ds = st.sel, cur = S.days[ds] || blankDay(ds), it;
+      if (st.half) it = { date: ds, pat: cur.pat, half: st.half, halfType: "有休" };
+      else it = { date: ds, pat: st.pick };
+      var need = it.half ? 0.5 : it.pat === "有休" ? 1 : 0;
+      var held = 0; S.reqs.forEach(function (r) { if (r.who === EMP.name && r.type === "シフト申請" && (r.status === "申請中" || r.status === "確認中" || r.status === "反映待ち")) r.items.forEach(function (x) { held += x.half ? 0.5 : x.pat === "有休" ? 1 : 0; }); });
+      if (need && need + held > (S.bal["有休"] || 0)) { toast("有休が足りません（残り " + S.bal["有休"] + "日、うち申請中 " + held + "日）"); return; }
+      var x = pat(it.pat);
+      var text = "【スケジュール申請】" + ds.replace(/-/g, "/") + "\n" + (it.half ? "半休種別：" + it.half + "（有休）" : "パターン：" + it.pat + (x && x.kind === "shift" ? "（" + hhmm(x.s) + "-" + hhmm(x.e) + "）" : "")) + "\n申請メッセージ：" + MSG;
+      sendToKot({ id: uid(), type: "シフト申請", who: EMP.name, date: ds, items: [it], msg: MSG, status: "確認中" }, text, "schedules", function () { st.sel = ""; st.pick = ""; st.half = ""; draw(); });
+    }
     draw();
   }
 
@@ -487,20 +486,20 @@
     };
   }
 
-  Array.prototype.forEach.call(document.querySelectorAll("[data-open]"), function (b) { b.addEventListener("click", function () { var k = b.getAttribute("data-open"); if (k === "ot") openOT(); else if (k === "bulk") openBulk(); else openFix(); }); });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-open]"), function (b) { b.addEventListener("click", function () { var k = b.getAttribute("data-open"); if (k === "ot") openOT(); else if (k === "bulk") openShiftCal(); else openFix(); }); });
   $("k_alerts").addEventListener("click", function (e) { var b = e.target.closest("[data-alert]"); if (!b) return; var a = alertsList()[+b.getAttribute("data-alert")]; if (!a) return; if (a.kind === "ot") openOT(a.ds, a.sub2); else openFix(a.ds, "退勤"); });
   $("k_tcTable").addEventListener("click", function (e) {
     var b = e.target.closest("[data-day]"); if (!b) return; var ds = b.getAttribute("data-day");
     $("k_mbox").innerHTML = '<h3>' + jp(ds) + ' の申請</h3><div class="menuopt"><button type="button" data-m="sched">シフト申請（在宅・休み・半休）</button><button type="button" data-m="ot">時間外勤務申請</button><button type="button" data-m="fix">打刻申請</button></div><div style="height:10px;"></div><button class="mini" type="button" data-m="x" style="width:100%;">とじる</button>';
     $("k_modal").classList.add("on");
-    $("k_mbox").onclick = function (ev) { var m = ev.target.closest("[data-m]"); if (!m) return; $("k_modal").classList.remove("on"); $("k_mbox").onclick = null; var k = m.getAttribute("data-m"); if (k === "sched") openBulk(ds); else if (k === "ot") openOT(ds); else if (k === "fix") openFix(ds); };
+    $("k_mbox").onclick = function (ev) { var m = ev.target.closest("[data-m]"); if (!m) return; $("k_modal").classList.remove("on"); $("k_mbox").onclick = null; var k = m.getAttribute("data-m"); if (k === "sched") openShiftCal(ds); else if (k === "ot") openOT(ds); else if (k === "fix") openFix(ds); };
   });
 
   // ===== 承認（勤革時の申請を、勤革時の承認APIで承認＝正式） =====
   function applyApproved(r) {
     if (r.who !== EMP.name) return;
     if (r.type === "打刻申請") r.rows.forEach(function (x) { var d = day(r.date); if (x.kind === "退勤") { d.out = x.t; d.outM = "申請承認"; } if (x.kind === "出勤") { d.in = x.t; d.inM = "申請承認"; } });
-    if (r.type === "スケジュール申請（一括）") r.items.forEach(function (it) {
+    if (r.type === "シフト申請") r.items.forEach(function (it) {
       var d = day(it.date);
       if (it.half) { d.half = it.half; d.halfType = it.halfType; S.bal[it.halfType] = Math.max(0, Math.round((S.bal[it.halfType] - 0.5) * 10) / 10); }
       else { d.pat = it.pat; d.half = null; var p = pat(it.pat); if (p && p.bal && S.bal[p.bal] != null) S.bal[p.bal] = Math.max(0, Math.round((S.bal[p.bal] - 1) * 10) / 10); }

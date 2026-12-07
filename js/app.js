@@ -31,7 +31,7 @@
   var demoStore = null;
   var demo = false;
   function S() { return demo ? demoStore : real; }
-  var APP_VERSION = "3.0.0";
+  var APP_VERSION = "3.1.0";
   var GOAL = 8;   // 1日の積み上げ（固定）
   var Cloud = window.LogkunCloud || null;
   var account = null;   // サインイン中の人 { email, name }
@@ -1022,7 +1022,7 @@
     sel.innerHTML = opts.join(""); if (cur) sel.value = cur;
     if (document.activeElement && /^m(Saku|Sou|Proj)$/.test(document.activeElement.id)) return;
     $("mSaku").value = SAKU.concat(SOU).join("\n");
-    $("lwRelayInput").value = lwRelay();
+    $("lwRelayInput").value = lwRelay(); $("lwChannelInput").value = lwChannel();
     $("mProj").value = ((real.master && real.master.project) || []).join("\n");
     if (Cloud.features && Cloud.features.passwordAuth) {
       renderAdminSlots();
@@ -1469,13 +1469,14 @@
 
   // ===== 出勤・退勤の報告（LINE WORKS） =====
   function lwRelay() { return (real && real.master && real.master.lwRelay) || ""; }
+  function lwChannel() { return (real && real.master && real.master.lwChannel) || ""; }
   function myName() { return (account && account.name) || S().profile.name || ""; }
   function morningText(shift) { return "おはようございます。\n" + (shift ? shift + "シフト勤務" : "勤務") + "開始します。\nよろしくお願いいたします。"; }
-  function lwPost(title, text, url) {
-    url = url || lwRelay();
+  function lwPost(title, text, url, channel) {
+    url = url || lwRelay(); channel = channel != null ? channel : lwChannel();
     if (!url || !account || !Cloud || !Cloud.auth.token) return Promise.reject(Object.assign(new Error("LINE WORKS 連携が未設定です"), { code: "norelay" }));
     return Cloud.auth.token().then(function (tok) {
-      return fetch(url, { method: "POST", body: JSON.stringify({ idToken: tok, title: title, text: text }) });
+      return fetch(url, { method: "POST", body: JSON.stringify({ idToken: tok, channelId: channel, title: title, text: text }) });
     }).then(function (res) { return res.json().catch(function () { return { ok: res.ok }; }); }, function (e) {
       throw Object.assign(new Error(e && e.code === "offline" ? "オフラインです" : "通信できませんでした"), { code: "offline" });
     }).then(function (j) {
@@ -1557,17 +1558,17 @@
   $("prOpen").addEventListener("click", function () { presetReturn = false; openPresets(); });
   // --- 権限者：中継URL
   $("lwRelaySave").addEventListener("click", function () {
-    var u = $("lwRelayInput").value.trim();
+    var u = $("lwRelayInput").value.trim(), ch = $("lwChannelInput").value.trim();
     if (u && !/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) { $("lwStatus").textContent = "Google Apps Script のウェブアプリURL（https://script.google.com/…/exec）を入れてください"; return; }
     $("lwStatus").textContent = "保存しています…";
-    Cloud.saveAppSettings({ lwRelay: u }).then(function () { return refreshMaster(); }).then(function () {
+    Cloud.saveAppSettings({ lwRelay: u, lwChannel: ch }).then(function () { return refreshMaster(); }).then(function () {
       $("lwStatus").textContent = u ? "保存しました。全員の出勤・退勤報告がこのURL経由で送られます。" : "連携を外しました。"; renderSettings(); renderLwLine();
     }, function (e) { $("lwStatus").textContent = "保存できませんでした：" + ((e && e.message) || ""); });
   });
   $("lwTest").addEventListener("click", function () {
     var u = $("lwRelayInput").value.trim() || lwRelay(); if (!u) { $("lwStatus").textContent = "URLを入れてください"; return; }
     $("lwStatus").textContent = "送っています…";
-    lwPost(myName() + "（テスト）", "キンカ＆ログからのテスト送信です。", u).then(function () { $("lwStatus").textContent = "送れました。LINE WORKS のグループを確認してください。"; },
+    lwPost(myName() + "（テスト）", "キンカ＆ログからのテスト送信です。", u, $("lwChannelInput").value.trim()).then(function () { $("lwStatus").textContent = "送れました。LINE WORKS のグループを確認してください。"; },
       function (e) { $("lwStatus").textContent = "送れませんでした：" + ((e && e.message) || "") + "（URL・中継の設定を確認してください）"; });
   });
 

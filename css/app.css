@@ -336,3 +336,25 @@ body.locked{overflow:hidden;}
 
 @media (prefers-reduced-motion: reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important;}}
 @media (min-width:900px){ body.wide .app,body.wide .top{max-width:1040px;} }
+
+/* シフト申請カレンダー */
+.kk .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:10px;}
+.kk .cw{text-align:center;font-size:11px;font-weight:700;color:var(--sub);padding:2px 0;}
+.kk .cw.sat{color:var(--blue);}.kk .cw.sun{color:var(--ng);}
+.kk .cd{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;min-height:54px;padding:5px 1px 4px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:12px;line-height:1.2;}
+.kk .cd b{font-size:13px;}
+.kk .cd span{font-size:10px;color:var(--sub);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:clip;max-width:100%;}
+.kk .cd.blank{border:0;background:none;}
+.kk .cd.off{background:var(--soft);border-color:transparent;color:var(--mute);}
+.kk .cd.past{opacity:.4;}
+.kk .cd.tdy b{color:var(--out);}
+.kk .cd.pend{border-color:#f0dcbd;background:var(--warn-s);}
+.kk .cd.pend span{color:var(--warn);}
+.kk .cd.sel{border-color:var(--pri);background:var(--pri);color:#fff;}
+.kk .cd.sel span{color:#fff;}
+.kk .cd:disabled{cursor:default;}
+.kk .cpanel{margin-top:12px;border-top:1px solid var(--line);padding-top:12px;}
+.kk .cphead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;}
+.kk .cphead b{font-size:16px;}
+.kk .cphead span{font-size:12px;color:var(--sub);}
+.kk .cpanel .big{margin-top:14px;}

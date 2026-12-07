@@ -240,10 +240,10 @@
         var appSet = r[3] || {};
         var cats = r[0] || {}, projects = r[1].map(function (p) { p.id = p._id; return p; });
         projects.sort(function (a, b) { return (a.name || "") < (b.name || "") ? -1 : 1; });
-        return { lwRelay: appSet.lwRelay || "", saku: cats.saku || [], sou: cats.sou || [], projects: projects, project: projects.filter(function (p) { return p.active !== false; }).map(function (p) { return p.name; }) };
+        return { lwRelay: appSet.lwRelay || "", lwChannel: appSet.lwChannel || "", saku: cats.saku || [], sou: cats.sou || [], projects: projects, project: projects.filter(function (p) { return p.active !== false; }).map(function (p) { return p.name; }) };
       });
     },
-    saveAppSettings: function (o) { return setDoc("/settings/app", { lwRelay: o.lwRelay || "", updatedAt: Date.now() }); },
+    saveAppSettings: function (o) { return setDoc("/settings/app", { lwRelay: o.lwRelay || "", lwChannel: o.lwChannel || "", updatedAt: Date.now() }); },
     saveMaster: function (m) { return setDoc("/master/categories", { saku: m.saku, sou: m.sou, updatedAt: Date.now() }); },
     saveProject: function (p, me) {
       var id = p.id || ("p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));

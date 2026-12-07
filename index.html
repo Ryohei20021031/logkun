@@ -94,7 +94,7 @@
     <div class="card">
       <h2>申請</h2>
       <div class="reqmenu">
-        <button type="button" data-open="bulk"><b>シフト申請</b><span>在宅・有休・半休をまとめて</span></button>
+        <button type="button" data-open="bulk"><b>シフト申請</b><span>カレンダーで日を選ぶ</span></button>
         <button type="button" data-open="ot"><b>時間外勤務申請</b><span>退勤打刻から自動で用意</span></button>
         <button type="button" data-open="fix"><b>打刻申請</b><span>打ち忘れ・打ち間違い</span></button>
       </div>
@@ -201,7 +201,10 @@
 
     <div class="card hide" id="lwAdminCard">
       <h2>LINE WORKS 連携</h2>
-      <p class="d">出勤・退勤報告をグループに送る中継のURL（Google Apps Script）を入れます。手順は docs/SETUP-LINEWORKS.md。</p>
+      <p class="d">出勤・退勤報告を送るトークルームと、中継（Google Apps Script）を設定します。手順は docs/SETUP-LINEWORKS.md。</p>
+      <label class="lbl" for="lwChannelInput" style="margin-top:0;">チャンネルID（トークルームのメニュー →「チャンネルID」）</label>
+      <input type="text" id="lwChannelInput" placeholder="例：a1b2c3d4-…" autocapitalize="off" spellcheck="false">
+      <label class="lbl" for="lwRelayInput">中継のURL</label>
       <input type="url" id="lwRelayInput" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" spellcheck="false">
       <div class="row2" style="margin-top:8px;"><button class="btn" type="button" id="lwTest">テスト送信</button><button class="btn primary" type="button" id="lwRelaySave">保存</button></div>
       <p class="d" id="lwStatus" style="margin:8px 0 0;"></p>
