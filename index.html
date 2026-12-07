@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>キンカ＆ログ｜勤怠とジョブログ</title>
-<meta name="description" content="毎日の仕事の記録を15秒で。つけるほどマスコットのログくんが育つ、続けるためのジョブログアプリ。データは端末の中だけに保存されます。">
-<meta name="theme-color" content="#fdf7ee">
+<meta name="description" content="出勤・退勤とジョブログをひとつに。退勤したら、定型ジョブをタップして報告まで。">
+<meta name="theme-color" content="#f6f6f3">
 <meta name="color-scheme" content="light">
 <meta name="format-detection" content="telephone=no">
 <meta name="mobile-web-app-capable" content="yes">
@@ -15,101 +15,144 @@
 <meta name="application-name" content="キンカ＆ログ">
 <meta property="og:type" content="website">
 <meta property="og:title" content="キンカ＆ログ｜勤怠とジョブログ">
-<meta property="og:description" content="毎日の仕事の記録を15秒で。つけるほどログくんが育ちます。">
 <meta property="og:image" content="https://ryohei20021031.github.io/logkun/icons/og.png">
-<meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
-<noscript><p style="padding:20px;text-align:center;">ログくんを使うには JavaScript を有効にしてください。</p></noscript>
+<body class="ktab">
+<noscript><p style="padding:20px;text-align:center;">JavaScript を有効にしてください。</p></noscript>
+
+<!-- ログイン -->
 <div class="gate hide" id="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
   <div class="gate-box">
     <div class="gate-pic" id="gatePic"></div>
-    <h1 id="gateTitle">ログくん</h1>
-    <p class="gate-sub">つけるほど育つジョブログ</p>
-    <p class="d" id="gateMsg">会社の Microsoft アカウント（メールアドレスとパスワード）でサインインしてください。</p>
-    <button class="big" type="button" id="signInBtn">Microsoft でサインイン</button>
+    <h1 id="gateTitle">キンカ＆ログ</h1>
+    <p class="gate-sub">勤怠とジョブログ</p>
+    <p class="d" id="gateMsg"></p>
+    <button class="btn primary" type="button" id="signInBtn">Microsoft でサインイン</button>
     <form id="pwForm" class="hide" autocomplete="on" novalidate>
-      <div class="seg" id="gateMode" style="margin-bottom:4px;"><button type="button" data-m="login" class="on">ログイン</button><button type="button" data-m="signup">はじめて使う（登録）</button></div>
+      <div class="seg" id="gateMode"><button type="button" data-m="login" class="on">ログイン</button><button type="button" data-m="signup">はじめて使う</button></div>
       <div id="gNameRow" class="hide">
-        <label class="lbl" for="gName">なまえ（集計に出る名前）</label>
-        <input type="text" id="gName" placeholder="例：山田 花子" maxlength="30" autocomplete="name" enterkeyhint="next">
+        <label class="lbl" for="gName">なまえ</label>
+        <input type="text" id="gName" placeholder="山田 花子" maxlength="30" autocomplete="name" enterkeyhint="next">
       </div>
       <label class="lbl" for="gEmail">会社のメールアドレス</label>
       <div class="mailrow"><input type="email" id="gEmail" placeholder="yamada" autocomplete="username" autocapitalize="off" spellcheck="false" enterkeyhint="next"><span id="gDomain" class="hide"></span></div>
-      <label class="lbl" for="gPass">パスワード<span id="gPassNote">（8文字以上）</span></label>
-      <div class="passrow"><input type="password" id="gPass" autocomplete="current-password" enterkeyhint="go"><button type="button" class="eye" id="gEye" aria-label="パスワードを表示">👁</button></div>
+      <label class="lbl" for="gPass">パスワード<span id="gPassNote"></span></label>
+      <div class="passrow"><input type="password" id="gPass" autocomplete="current-password" enterkeyhint="go"><button type="button" class="eye" id="gEye" aria-label="パスワードを表示">表示</button></div>
       <p class="gerr" id="gErr" role="alert"></p>
-      <button class="big" type="submit" id="pwGo">ログイン</button>
-      <button class="linkbtn" type="button" id="pwReset" style="margin-top:10px;">パスワードを忘れた</button>
+      <button class="btn primary" type="submit" id="pwGo">ログイン</button>
+      <button class="linkbtn" type="button" id="pwReset">パスワードを忘れた</button>
     </form>
-    <button class="linkbtn" type="button" id="gateDemo" style="margin-top:14px;">サインインせずにデモを見る</button>
   </div>
 </div>
-<div class="demo-bar" id="demoBar">デモ表示中（保存されません）<button type="button" id="exitDemo">自分の記録に戻る</button></div>
-<div class="app">
-  <div class="top"><h1>⏰🌱 キンカ＆ログ</h1><span class="savepill local" id="savePill">準備中…</span></div>
-  <div class="hud">
-    <div class="h fire"><span>🔥 連続</span><b id="hudStreak">0</b></div>
-    <div class="h"><span>今週</span><b id="hudWeek">0/5</b></div>
-    <div class="h"><span>記録した日</span><b id="hudDays">0</b></div>
-    <div class="h"><span>すがた</span><b id="hudStage" style="font-size:13.5px;">たね</b></div>
-  </div>
 
-  <!-- KINKA (きょう) -->
+<header class="top">
+  <h1>キンカ＆ログ</h1>
+  <button class="savepill" type="button" id="savePill">…</button>
+</header>
+
+<main class="app">
+
+  <!-- きょう（勤怠） -->
   <section class="tabpane kk on" id="tab-kinka">
+    <div class="card install hide" id="installCard">
+      <button class="x" type="button" id="installDismiss" aria-label="閉じる">×</button>
+      <b>ホーム画面に追加</b>
+      <p class="d" id="installText"></p>
+      <button class="btn primary sm" type="button" id="installBtn">追加する</button>
+      <ol class="ios-steps hide" id="iosSteps">
+        <li>共有ボタン（□に↑）をタップ</li>
+        <li>「ホーム画面に追加」→「追加」</li>
+      </ol>
+    </div>
+
     <div class="card">
-      <div class="kproto">勤怠はプロトタイプ（デモデータ・勤革時には未接続）。ジョブログは本当に記録されます</div>
-      <div class="hero" style="margin-top:10px;"><div class="kinka" id="k_kinka"></div><div class="kbubble" id="k_bubble">おはよう！</div></div>
+      <div class="who">
+        <div class="kinka" id="k_kinka"></div>
+        <p class="kbubble" id="k_bubble"></p>
+      </div>
       <div class="clock" id="k_clock">--:--</div>
       <div class="today">
-        <div><span>スケジュール</span><b id="k_tSched">-</b></div>
+        <div><span>予定</span><b id="k_tSched">-</b></div>
         <div><span>出勤</span><b id="k_tIn">-</b><em id="k_tInM"></em></div>
         <div><span>退勤</span><b id="k_tOut">-</b><em id="k_tOutM"></em></div>
       </div>
-      <button class="punch" type="button" id="k_punchBtn">出勤する<small>1タップで打刻</small></button>
-      <div class="lkrow hide" id="k_lkRow"><span class="dot"></span>🌱 ログくん計測中<b id="k_lkTime">0:00:00</b></div>
+      <button class="punch" type="button" id="k_punchBtn">出勤する</button>
+      <div class="lkrow hide" id="k_lkRow"><span class="dot"></span>ジョブ計測中<b id="k_lkTime">0:00:00</b></div>
+      <p class="lwline hide" id="lwLine"></p>
     </div>
+
     <div class="card" id="k_alertCard">
-      <h2>⚠ 申請が必要かも</h2>
-      <p class="d">打刻とスケジュールを照らして、申請が出ていない日を出しています。</p>
+      <h2>申請が必要な日</h2>
       <div id="k_alerts"></div>
     </div>
+
     <div class="card">
-      <h2>申請する</h2>
-      <div class="quick">
-        <button type="button" class="qbtn" data-open="bulk"><em>🗓</em><b>シフト申請（一括）</b><span>在宅・有休・半休も、期間分まとめて</span></button>
-        <button type="button" class="qbtn" data-open="ot"><em>🌙</em><b>時間外勤務申請</b><span>退勤打刻から自動で用意</span></button>
-        <button type="button" class="qbtn" data-open="fix"><em>✏️</em><b>打刻申請</b><span>打ち忘れ・打ち間違い</span></button>
-        <button type="button" class="qbtn" data-tabgo="log"><em>🌱</em><b>ジョブログ</b><span>ログくんで今日の分をつける</span></button>
+      <h2>申請</h2>
+      <div class="reqmenu">
+        <button type="button" data-open="bulk"><b>シフト申請</b><span>在宅・有休・半休をまとめて</span></button>
+        <button type="button" data-open="ot"><b>時間外勤務申請</b><span>退勤打刻から自動で用意</span></button>
+        <button type="button" data-open="fix"><b>打刻申請</b><span>打ち忘れ・打ち間違い</span></button>
       </div>
     </div>
+
     <div class="card">
       <h2>今期の時間外</h2>
-      <p class="d" id="k_otNote"></p>
       <div class="gauge"><i id="k_otA"></i><i class="c" id="k_otC"></i></div>
-      <div class="gl"><span>0h</span><span id="k_otVal"></span><span>45h（36協定の一般的な上限・要確認）</span></div>
+      <div class="gl"><span id="k_otVal"></span><span>上限目安 45h</span></div>
+      <p class="d" id="k_otNote" style="margin:6px 0 0;"></p>
+      <div class="ksum" id="k_balances" style="margin-top:12px;"></div>
     </div>
+    <p class="proto">勤怠はプロトタイプです（デモデータ・勤革時には未接続）。ジョブの記録は本当に保存されます。</p>
+  </section>
+
+  <!-- ジョブ -->
+  <section class="tabpane" id="tab-home">
+    <div class="card session hide" id="sessCard">
+      <span class="dot"></span>
+      <div class="sess-t"><b id="sessTime">0:00:00</b><small id="sessSub"></small></div>
+      <button class="btn sm" type="button" id="sessKinka">退勤へ</button>
+    </div>
+
     <div class="card">
-      <h2>休暇の残り</h2>
-      <div class="ksum" id="k_balances"></div>
+      <div class="who">
+        <div class="mascot" id="mascotWrap"></div>
+        <p class="kbubble" id="bubble"></p>
+      </div>
+      <div class="daynav">
+        <button type="button" id="dayPrev" aria-label="前の日">‹</button>
+        <b id="dayLabel"></b>
+        <button type="button" id="dayNext" aria-label="次の日">›</button>
+      </div>
+      <div class="total"><b id="dayTotal">0</b><span>/ 8h</span></div>
+      <div class="bar"><i id="dayBar"></i></div>
+      <button class="btn primary" type="button" id="quickBtn">ジョブを入力（1タップ＝1h）</button>
+      <div class="row2">
+        <button class="btn" type="button" id="openSheet">1件ずつ記録</button>
+        <button class="btn" type="button" id="reportBtn">退勤報告</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 id="dayTitle">今日の記録</h2>
+      <ul class="list" id="dayList"></ul>
     </div>
   </section>
 
-  <!-- TIMECARD -->
+  <!-- タイムカード -->
   <section class="tabpane kk" id="tab-tc">
     <div class="card">
-      <div class="period"><button type="button" id="k_pPrev">‹</button><b id="k_pLabel"></b><button type="button" id="k_pNext">›</button></div>
+      <div class="period"><button type="button" id="k_pPrev" aria-label="前の期間">‹</button><b id="k_pLabel"></b><button type="button" id="k_pNext" aria-label="次の期間">›</button></div>
       <div class="ksum" id="k_pSum"></div>
     </div>
-    <div class="card" style="padding:12px 8px;">
-      <h2 style="padding:0 6px;">日別データ</h2>
-      <p class="d" style="padding:0 6px;">「≡」から、その日の申請をすぐ出せます。残業は承認済みの分だけ計上します。</p>
-      <div style="overflow-x:auto;"><table class="tc" id="k_tcTable"></table></div>
+    <div class="card flush">
+      <h2>日別</h2>
+      <p class="d">「≡」からその日の申請を出せます。残業は承認済みの分だけ計上します。</p>
+      <div class="tcwrap"><table class="tc" id="k_tcTable"></table></div>
     </div>
     <div class="card">
       <h2>自分の申請</h2>
@@ -117,462 +160,283 @@
     </div>
   </section>
 
-  <!-- HOME (ジョブ) -->
-  <section class="tabpane" id="tab-home">
-    <div class="card install hide" id="installCard">
-      <button class="close-x" type="button" id="installDismiss" aria-label="閉じる">×</button>
-      <h2>📲 ホーム画面に追加しよう</h2>
-      <p class="d" id="installText">アプリのように1タップで開けて、記録も消えにくくなります。</p>
-      <button class="big" type="button" id="installBtn">ホーム画面に追加する</button>
-      <ol class="ios-steps hide" id="iosSteps">
-        <li>画面下（iPadは上）の <b>共有ボタン</b> <span class="ico">⬆︎</span> をタップ</li>
-        <li><b>「ホーム画面に追加」</b>を選ぶ</li>
-        <li>右上の<b>「追加」</b>をタップ</li>
-      </ol>
-    </div>
-    <div class="card nudge hide" id="backupNudge">
-      <b>💾 しばらくバックアップしていません</b>
-      <p class="d" style="margin:4px 0 8px;">記録はこの端末の中だけにあります。機種変更や故障に備えて、ときどき書き出しておきましょう。</p>
-      <div class="rowbtn"><button class="mini" type="button" id="nudgeGo">バックアップする</button><button class="mini" type="button" id="nudgeLater">あとで</button></div>
-    </div>
-    <div class="card session hide" id="sessCard">
-      <div class="sess-row"><span class="sess-dot"></span><div class="sess-t"><b id="sessTime">0:00:00</b><small id="sessSub">勤務中（キンカくんで出勤）</small></div>
-      <button class="mini" type="button" id="sessKinka">⏰ 退勤へ</button></div>
-    </div>
-    <div class="card" style="padding-top:12px;">
-      <div class="stage">
-        <div class="bubble" id="bubble" aria-live="polite">こんにちは！</div>
-        <div class="mascot-wrap" id="mascotWrap"></div>
-        <div class="stname" id="stName">たね</div>
-        <div class="gbar"><i id="gbar" style="width:0%"></i></div>
-        <div class="gnote" id="gnote"></div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="ring-wrap">
-        <div class="ring">
-          <svg width="100" height="100" viewBox="0 0 100 100" aria-hidden="true">
-            <circle cx="50" cy="50" r="42" fill="none" stroke="#f0eae0" stroke-width="12"/>
-            <circle id="ringArc" cx="50" cy="50" r="42" fill="none" stroke="#4a9d7f" stroke-width="12" stroke-linecap="round" stroke-dasharray="263.9" stroke-dashoffset="263.9" style="transition:stroke-dashoffset .6s ease;"/>
-          </svg>
-          <div class="val"><b id="ringH">0</b><span id="ringC">0件</span></div>
-        </div>
-        <div class="ring-info"><b id="ringTitle">今日の積み上げ</b><p id="ringNote"></p><button type="button" class="linkbtn hide" id="backToday">今日に戻る</button></div>
-      </div>
-      <div style="height:14px;"></div>
-      <button class="big" type="button" id="openSheet">✏️ 今すぐ記録する</button>
-      <div style="height:8px;"></div>
-      <button class="big quick" type="button" id="quickBtn">⚡ 定型ジョブでまとめて入力</button>
-      <div style="height:8px;"></div>
-      <button class="big timer" type="button" id="timerBtn">▶ 計測を開始</button>
-      <p class="d" id="timerLabel" style="text-align:center;margin:8px 0 0;"></p>
-      <button type="button" class="linkbtn hide" id="timerCancel" style="display:block;margin:4px auto 0;">計測を取り消す</button>
-
-    </div>
-    <div class="card">
-      <h2 id="dayTitle">今日の記録</h2>
-      <ul class="list" id="dayList"></ul>
-    </div>
-  </section>
-
-  <!-- LOG -->
-  <section class="tabpane" id="tab-log">
-    <div class="card">
-      <h2>直近12週の記録</h2>
-      <p class="d">1週が1行。色の濃さはその日の記録時間です。マスをタップすると、その日の記録を見たり追加したりできます。</p>
-      <div id="weeks"></div>
-      <div class="legend"><span>なし</span><i style="background:#f5f1ea;"></i><i style="background:#dff0e8;"></i><i style="background:#b6ddc9;"></i><i style="background:#79c2a2;"></i><i style="background:#4a9d7f;"></i><span>6h以上</span><i style="background:repeating-linear-gradient(45deg,#ece6dc,#ece6dc 3px,#f7f3ec 3px,#f7f3ec 6px);margin-left:6px;"></i><span>休み</span></div>
-    </div>
-    <div class="card">
-      <h2>積み上がった記録</h2>
-      <div class="stats" id="stats"></div>
-      <span class="lbl">バッジ（すべて「続けたこと」に対するもの）</span>
-      <div class="badges" id="badges"></div>
-      <span class="lbl">今月の内訳</span>
-      <div class="ratio" id="ratio"></div>
-      <p class="d" id="ratioNote" style="margin-top:6px;"></p>
-      <div class="note">この内訳は、どちらが良い・悪いを示すものではありません。作業系の業務はチームを回すうえで欠かせず、減らすことが目的ではありません。自分の時間の使い方を知るための参考です。</div>
-    </div>
-    <div class="card">
-      <h2>仲間に報告する</h2>
-      <p class="d">つけたことを報告すると続きやすくなります。コピーして、LINEやTeamsにそのまま貼れます。</p>
-      <textarea id="reportBox" rows="7" readonly aria-label="報告文"></textarea>
-      <div style="height:10px;"></div>
-      <div class="rowbtn">
-        <button class="big" type="button" id="reportCopy" style="flex:1;">📋 コピー</button>
-        <button class="big alt hide" type="button" id="reportShare" style="flex:1;">📤 送る</button>
-      </div>
-      <div class="note">報告文には作／創の割合を入れていません。仲間どうしで内訳を比べる形にならないようにしています。</div>
-    </div>
-    <div class="card">
-      <h2>チームの合言葉</h2>
-      <p class="d">自分たちで決めた合言葉を、ログくんがときどき言ってくれます。</p>
-      <input type="text" id="mottoInput" placeholder="例：まず1件、それでいい" maxlength="40" enterkeyhint="done">
-    </div>
-    <div class="card">
-      <h2>ログくん ずかん</h2>
-      <p class="d">ログくんは「記録した日数」で育ちます。時間の長さではなく、続けたことが育ちの栄養です。土日と休みにした日は、連続が途切れません。</p>
-      <div class="zukan" id="zukan"></div>
-    </div>
-  </section>
-
-
-
-  <!-- ADMIN -->
+  <!-- マスタ（権限者） -->
   <section class="tabpane" id="tab-admin">
     <div class="kk" id="k_mgrWrap">
-    <div class="card">
-      <h2>✅ 承認待ち（勤怠）</h2>
-      <p class="d">勤革時に出ている申請を、ここから1タップで承認・却下できます。承認は勤革時の承認として記録されます。</p>
-      <ul class="klist" id="k_pending"></ul>
-      <div style="height:10px;"></div>
-      <button class="big ok" type="button" id="k_bulkOk">まとめて承認</button>
-    </div>
-  </div>
-    <div class="card hide" id="projAdminCard">
-      <div class="ph"><h2>案件管理</h2><div class="rowbtn" style="flex:none;"><button class="mini" type="button" id="pmBulk">まとめて登録</button><button class="mini on" type="button" id="pmNew">＋ 案件登録</button></div></div>
-      <p class="d">ここで登録した案件が、全員の入力画面で選べるようになります。</p>
-      <div class="two" style="align-items:center;">
-        <div><input type="search" id="paSearch" placeholder="🔍 さがす" aria-label="案件をさがす"></div>
-        <div style="flex:none;"><div class="seg" id="paType"><button type="button" data-v="" class="on">すべて</button><button type="button" data-v="client">客先</button><button type="button" data-v="internal">社内</button><button type="button" data-v="company">全社</button></div></div>
+      <div class="card">
+        <h2>承認待ち（勤怠）</h2>
+        <ul class="klist" id="k_pending"></ul>
+        <button class="btn primary" type="button" id="k_bulkOk" style="margin-top:10px;">まとめて承認</button>
       </div>
-      <p class="d" id="paCount" style="margin:8px 0 4px;"></p>
-      <div class="tblwrap"><table class="tbl ptbl" id="paTable"></table></div>
     </div>
+
     <div class="card">
-      <h2>全員の記録を集計</h2>
-      <p class="d">SharePoint に集まった全員の記録を月ごとに集計します。</p>
-      <div class="two"><div><select id="admMonth" aria-label="集計する月"></select></div><div style="flex:none;"><button class="mini" type="button" id="admLoad">読み込む</button></div></div>
+      <h2>全員の記録</h2>
+      <div class="two"><div><select id="admMonth" aria-label="集計する月"></select></div><div style="flex:none;"><button class="btn" type="button" id="admLoad">読み込む</button></div></div>
       <div id="admResult" class="hide">
-        <div class="stats" id="admStats" style="margin-top:12px;"></div>
+        <div class="stats" id="admStats"></div>
         <span class="lbl">メンバー別</span>
         <div class="tblwrap"><table class="tbl" id="admMembers"></table></div>
         <span class="lbl">案件別</span>
         <div class="tblwrap"><table class="tbl" id="admProjects"></table></div>
         <span class="lbl">業務区分別</span>
         <div class="tblwrap"><table class="tbl" id="admCats"></table></div>
-        <div style="height:12px;"></div>
-        <div class="rowbtn">
-          <button class="mini" type="button" id="admCsv">全員分のCSVを保存</button>
-          <button class="mini" type="button" id="admCopy">表計算用にコピー</button>
+        <div class="row2" style="margin-top:12px;">
+          <button class="btn" type="button" id="admCsv">CSVを保存</button>
+          <button class="btn" type="button" id="admCopy">表計算用にコピー</button>
         </div>
       </div>
-      <p class="d" id="admStatus" style="margin:10px 0 0;"></p>
+      <p class="d" id="admStatus" style="margin:8px 0 0;"></p>
     </div>
+
+    <div class="card hide" id="projAdminCard">
+      <div class="ph"><h2>案件</h2><div class="row2" style="flex:none;margin:0;"><button class="btn sm" type="button" id="pmBulk">まとめて登録</button><button class="btn primary sm" type="button" id="pmNew">＋ 登録</button></div></div>
+      <div class="two" style="align-items:center;margin-top:8px;">
+        <div><input type="search" id="paSearch" placeholder="さがす" aria-label="案件をさがす"></div>
+        <div style="flex:none;"><div class="seg" id="paType"><button type="button" data-v="" class="on">すべて</button><button type="button" data-v="client">客先</button><button type="button" data-v="internal">社内</button><button type="button" data-v="company">全社</button></div></div>
+      </div>
+      <p class="d" id="paCount" style="margin:8px 0 4px;"></p>
+      <div class="tblwrap"><table class="tbl ptbl" id="paTable"></table></div>
+    </div>
+
+    <div class="card hide" id="lwAdminCard">
+      <h2>LINE WORKS 連携</h2>
+      <p class="d">出勤・退勤報告をグループに送る中継のURL（Google Apps Script）を入れます。手順は docs/SETUP-LINEWORKS.md。</p>
+      <input type="url" id="lwRelayInput" placeholder="https://script.google.com/macros/s/…/exec" autocapitalize="off" spellcheck="false">
+      <div class="row2" style="margin-top:8px;"><button class="btn" type="button" id="lwTest">テスト送信</button><button class="btn primary" type="button" id="lwRelaySave">保存</button></div>
+      <p class="d" id="lwStatus" style="margin:8px 0 0;"></p>
+    </div>
+
     <div class="card">
-      <h2 id="mTitle">業務区分・案件名を配る</h2>
-      <p class="d">1行に1つずつ書きます。保存すると、全員の入力画面の選択肢がこの内容になります（すでにある記録は変わりません）。</p>
-      <label class="lbl" for="mSaku">作（作業系）の業務区分</label>
-      <textarea id="mSaku" rows="7"></textarea>
-      <label class="lbl" for="mSou">創（価値創出系）の業務区分</label>
-      <textarea id="mSou" rows="5"></textarea>
+      <h2 id="mTitle">業務区分</h2>
+      <p class="d">1行に1つ。保存すると全員の選択肢がこの内容になります。</p>
+      <textarea id="mSaku" rows="10" aria-label="業務区分"></textarea>
       <div id="mProjRow">
         <label class="lbl" for="mProj">案件名</label>
-        <textarea id="mProj" rows="6" placeholder="例：A社 春キャンペーン"></textarea>
+        <textarea id="mProj" rows="6"></textarea>
       </div>
-      <div style="height:12px;"></div>
-      <button class="big" type="button" id="mSave">保存して全員に配る</button>
+      <button class="btn primary" type="button" id="mSave" style="margin-top:10px;">保存して全員に配る</button>
       <p class="d" id="mStatus" style="margin:8px 0 0;"></p>
     </div>
+
     <div class="card hide" id="adminSlotsCard">
-      <h2>権限者（3枠）</h2>
-      <p class="d">案件の登録と、全員の記録の集計ができる人です。1枠目はオーナー（固定）、2・3枠目はオーナーがここで登録・変更できます。</p>
+      <h2>権限者</h2>
       <div id="adminSlots"></div>
       <p class="d" id="adminNote" style="margin:8px 0 0;"></p>
     </div>
+
     <div class="card hide" id="rulesCard">
       <h2>Firestore のルール</h2>
-      <p class="d" id="rulesNote">会社のドメインと権限者に合わせたルールを作ります。Firebase コンソールの「Firestore Database → ルール」に貼り付けて「公開」してください。</p>
-      <button class="mini" type="button" id="rulesCopy" style="width:100%;">ルールをコピー</button>
-      <div style="height:8px;"></div>
-      <button class="mini" type="button" id="fbCheck" style="width:100%;">接続を確認</button>
+      <p class="d" id="rulesNote"></p>
+      <div class="row2"><button class="btn" type="button" id="rulesCopy">ルールをコピー</button><button class="btn" type="button" id="fbCheck">接続を確認</button></div>
       <p class="d" id="fbStatus" style="margin:8px 0 0;white-space:pre-line;"></p>
     </div>
+
     <div class="card" id="setupCard">
-      <h2>初期設定</h2>
-      <p class="d">最初に1回だけ、SharePoint サイトに記録用のリストを作ります。作ったあとの権限設定は手順書（docs/SETUP-M365.md）を見てください。</p>
-      <div class="rowbtn">
-        <button class="mini" type="button" id="admCheck">接続を確認</button>
-        <button class="mini" type="button" id="admSetup">リストを作成</button>
-      </div>
+      <h2>初期設定（Microsoft 365）</h2>
+      <div class="row2"><button class="btn" type="button" id="admCheck">接続を確認</button><button class="btn" type="button" id="admSetup">リストを作成</button></div>
       <p class="d" id="setupStatus" style="margin:8px 0 0;white-space:pre-line;"></p>
     </div>
   </section>
 
-  <!-- SETTINGS -->
+  <!-- せってい -->
   <section class="tabpane" id="tab-more">
     <div class="card hide" id="acctCard">
       <h2>アカウント</h2>
-      <p class="d" id="acctInfo" style="white-space:pre-line;"></p>
-      <div class="rowbtn">
-        <button class="mini" type="button" id="syncNowBtn">いま同期する</button>
-        <button class="mini" type="button" id="signOutBtn">サインアウト</button>
+      <label class="lbl" for="nameInput" style="margin-top:0;">なまえ（報告と集計に出ます）</label>
+      <input type="text" id="nameInput" maxlength="30" autocomplete="name" enterkeyhint="done">
+      <p class="d" id="acctInfo" style="margin:8px 0;white-space:pre-line;"></p>
+      <div class="row2">
+        <button class="btn" type="button" id="syncNowBtn">いま同期</button>
+        <button class="btn" type="button" id="signOutBtn">ログアウト</button>
       </div>
-      <button class="mini hide" type="button" id="reauthBtn" style="width:100%;margin-top:8px;">もう一度サインインする</button>
+      <button class="btn hide" type="button" id="reauthBtn" style="margin-top:8px;">もう一度ログイン</button>
     </div>
+
     <div class="card">
-      <h2>あなたの設定</h2>
-      <label class="lbl" for="nameInput">なまえ（書き出しの登録者名）</label>
-      <input type="text" id="nameInput" placeholder="例：山田 花子" maxlength="30" autocomplete="name" enterkeyhint="done">
-      <label class="lbl" for="goalInput">1日の目標時間（h）</label>
-      <input type="number" id="goalInput" min="1" max="16" step="0.5" inputmode="decimal" enterkeyhint="done">
+      <h2>定型ジョブ</h2>
+      <p class="d">退勤後にタップで入力するボタンです（最大10個）。</p>
+      <button class="btn" type="button" id="prOpen">定型ジョブを編集</button>
     </div>
+
     <div class="card">
-      <h2>保存について</h2>
-      <p class="d" id="saveDetail"></p>
-      <p class="d" id="lastBackup" style="margin-top:-4px;"></p>
+      <h2>LINE WORKS</h2>
+      <label class="switch"><input type="checkbox" id="lwAuto"><span>出勤したら、グループに自動で送る</span></label>
+      <p class="d" id="lwState" style="margin:8px 0 0;"></p>
     </div>
+
     <div class="card">
-      <h2>集計ツールへ渡す</h2>
-      <p class="d">日付／登録者名／案件名／社内・クライアント／本属・兼務／業務区分／作・創／時間／作業内容 の形で出力します。時間は丸めずに出します。</p>
+      <h2>書き出し</h2>
+      <p class="d">日付／登録者名／案件名／社内・クライアント／本属・兼務／業務区分／作・創／時間／作業内容</p>
       <select id="exportMonth" aria-label="書き出す月"></select>
-      <div style="height:10px;"></div>
-      <div class="rowbtn">
-        <button class="mini" type="button" id="csvBtn">CSVを保存</button>
-        <button class="mini" type="button" id="copyBtn">表計算用にコピー</button>
+      <div class="row2" style="margin-top:8px;">
+        <button class="btn" type="button" id="csvBtn">CSVを保存</button>
+        <button class="btn" type="button" id="copyBtn">表計算用にコピー</button>
       </div>
     </div>
-    <div class="card">
-      <h2>バックアップ・引っ越し</h2>
-      <p class="d">すべての記録を1つのファイルにまとめます。機種変更のときは、新しいスマホで「ファイルから読み込む」を選んでください。</p>
-      <div class="rowbtn">
-        <button class="mini" type="button" id="bkSave">ファイルで保存</button>
-        <button class="mini" type="button" id="bkCopy">文字でコピー</button>
-      </div>
-      <div style="height:8px;"></div>
-      <div class="rowbtn">
-        <button class="mini" type="button" id="bkImportBtn">ファイルから読み込む</button>
-        <button class="mini" type="button" id="bkPasteBtn">貼り付けて読み込む</button>
-      </div>
-      <input type="file" id="bkFile" accept=".json,application/json,text/plain" class="hide">
-      <div id="pasteBox" class="hide" style="margin-top:8px;">
-        <textarea id="pasteArea" rows="4" class="out" placeholder="バックアップの文字列を貼り付け" aria-label="バックアップの文字列"></textarea>
-        <div style="height:6px;"></div>
-        <button class="mini" type="button" id="pasteDo" style="width:100%;">この内容で読み込む</button>
-      </div>
+
+    <div class="card kk">
+      <h2>勤怠（プロトタイプ）</h2>
+      <span class="lbl" style="margin-top:0;">申請が必要と知らせる目安（予定との差）</span>
+      <div class="seg" id="k_thSeg"><button type="button" data-th="1">1分</button><button type="button" data-th="10">10分</button><button type="button" data-th="15">15分</button><button type="button" data-th="30">30分</button></div>
+      <span class="lbl">デモの時計</span>
+      <div class="timebar" id="k_timebar"></div>
+      <button class="btn danger" type="button" id="k_resetBtn" style="margin-top:12px;">勤怠のデモを最初に戻す</button>
     </div>
+
     <div class="card">
-      <h2>デモを見る</h2>
-      <p class="d">記録29日分のサンプルで、成長を試せます。あと1日記録すると、ログくんが次のすがたに育ちます。あなたの記録には影響しません。</p>
-      <button class="mini" type="button" id="demoBtn" style="width:100%;">デモ表示にする</button>
-    </div>
-    <div class="card">
-      <h2>このアプリについて</h2>
-      <p class="d" id="aboutText">記録はすべて、お使いの端末のブラウザの中だけに保存されます。サーバーへの送信や、アクセス解析・広告はありません。オフラインでも使えます。</p>
+      <p class="d" id="saveDetail" style="margin:0 0 6px;white-space:pre-line;"></p>
+      <p class="d" id="aboutText" style="margin:0 0 6px;"></p>
       <p class="d" style="margin:0;">バージョン <span id="appVer"></span></p>
     </div>
-<div class="kk"><div class="card"><h2>⏰ キンカくん（勤怠）のしくみ・設定</h2><p class="d" style="margin:0;">勤怠まわりはプロトタイプです。下の設定はこの端末のデモデータにだけ効きます。</p></div>
-    <div class="card">
-      <h2>役割の分け方</h2>
-      <p class="d">正式な記録はすべて勤革時に残します。キンカくんは、打刻と承認を勤革時に直接書き込み、申請は中身を用意する係です。</p>
-      <table class="ktbl">
-        <tr><th>操作</th><th>API</th><th>キンカくんでの扱い</th></tr>
-        <tr><td>出勤・退勤</td><td><span class="tag in">できる</span></td><td>キンカくんから打刻（緯度・経度つき）。勤革時の打刻として正式に残る</td></tr>
-        <tr><td>申請の承認・却下</td><td><span class="tag in">できる</span></td><td>上長がキンカくんで1タップ。勤革時の承認として正式に残る</td></tr>
-        <tr><td>申請の状況</td><td><span class="tag in">できる</span></td><td>出したか・承認されたかを自動で確認</td></tr>
-        <tr><td>シフト申請（在宅・休暇・半休を含む）</td><td><span class="tag no">作れない</span></td><td>1期間分をキンカくんでまとめて作り、勤革時のスケジュール申請（一括）で1回で出す</td></tr>
-        <tr><td>時間外勤務申請・打刻申請</td><td><span class="tag no">作れない</span></td><td>内容を用意し、勤革時で出す。出たかは自動で確認</td></tr>
-      </table>
-      <div class="knote">申請を作るAPIがあれば、シフト申請もキンカくんだけで終わります。ヒューマンテクノロジーズに予定を確認する価値があります。</div>
-    </div>
-    <div class="card">
-      <h2>操作の数（目安）</h2>
-      <p class="d">いまの勤革時の画面から数えた目安です（ログインとメニュー移動は除く）。</p>
-      <div id="k_cmp"></div>
-    </div>
-    <div class="card">
-      <h2>御社の設定（読み取った内容）</h2>
-      <table class="ktbl">
-        <tr><td style="width:36%;">締め期間</td><td>毎月16日〜翌月15日</td></tr>
-        <tr><td>所定・休憩</td><td>所定8時間、休憩1時間（13:00〜14:00）</td></tr>
-        <tr><td>打刻方法</td><td>位置(携帯)</td></tr>
-        <tr><td>残業</td><td>申請制（時間外勤務申請が承認された分だけ残業に計上）</td></tr>
-        <tr><td>パターン</td><td>基本(9-18)、A〜N、O〜R、在宅勤務（基本9-18）、継続（翌日）、海外出張、会社行事、休日出勤、各種休暇、欠勤</td></tr>
-        <tr><td>申請メッセージ</td><td>既定文「よろしくお願いいたします。」</td></tr>
-      </table>
-      <span class="lbl">未申請として知らせる目安（予定との差）</span>
-      <div class="seg" id="k_thSeg"><button type="button" data-th="1">1分〜</button><button type="button" data-th="10">10分〜</button><button type="button" data-th="15">15分〜</button><button type="button" data-th="30">30分〜</button></div>
-    </div>
-    <div class="card">
-      <h2>時刻を動かして試す</h2>
-      <p class="d">勤革時のAPIには使えない時間帯があります（8:30〜10:00、17:30〜18:30。打刻だけは使える）。</p>
-      <div class="timebar" id="k_timebar"></div>
-      <div class="win" id="k_win"></div>
-    </div>
-    <div class="card">
-      <h2>本番なら呼ぶAPI（記録）</h2>
-      <p class="d">打刻のパスは公式ドキュメントのもの、申請系のパスは仮の表記です。デモなので実際には送っていません。</p>
-      <ul class="log" id="k_log"></ul>
-    </div>
-    <div class="card"><button class="mini ng" type="button" id="k_resetBtn" style="width:100%;">デモを最初の状態に戻す</button></div>
-  </div>
-    <div class="card">
-      <button class="mini danger" type="button" id="resetBtn" style="width:100%;">ジョブログの全データを削除</button>
-    </div>
   </section>
-</div>
+</main>
 
-<!-- SHEET -->
+<!-- 1件ずつ記録 -->
 <div class="backdrop" id="backdrop"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" aria-hidden="true">
   <div class="grip"></div>
   <button class="close" type="button" id="closeSheet" aria-label="閉じる">×</button>
   <h3 id="sheetTitle">記録を追加</h3>
   <div id="dateBlock">
-    <span class="lbl">いつの分？</span>
-    <div class="rowbtn" style="margin-bottom:8px;">
-      <button class="mini" type="button" data-quick="0">今日</button>
-      <button class="mini" type="button" data-quick="-1">前の営業日</button>
-      <button class="mini" type="button" data-quick="-2">2営業日前</button>
+    <span class="lbl">日付</span>
+    <div class="row3">
+      <button class="btn sm" type="button" data-quick="0">今日</button>
+      <button class="btn sm" type="button" data-quick="-1">前の営業日</button>
+      <button class="btn sm" type="button" data-quick="-2">2営業日前</button>
     </div>
-    <input type="date" id="dateInput" aria-label="日付">
-    <div class="offrow" id="offRow"><span id="offText">この日は出勤日です</span><button type="button" id="offBtn">休みにする</button></div>
+    <input type="date" id="dateInput" aria-label="日付" style="margin-top:8px;">
   </div>
-  <span class="lbl">何をした？</span>
-  <div class="grp">作（作業系）</div><div class="chips" id="catSaku"></div>
-  <div class="grp">創（価値創出系）</div><div class="chips" id="catSou"></div>
+  <span class="lbl">業務区分</span>
+  <div class="chips" id="catSaku"></div>
+  <div class="hide" id="catSou"></div>
   <div id="hourBlock">
-    <span class="lbl">どれくらい？</span>
+    <span class="lbl">時間</span>
     <div class="chips" id="hourChips"></div>
-    <div style="height:8px;"></div>
     <div class="stepper">
-      <button type="button" class="mini" id="hourMinus" aria-label="15分へらす">−15分</button>
+      <button type="button" class="btn sm" id="hourMinus" aria-label="15分へらす">−15分</button>
       <input type="number" id="hourInput" min="0.25" max="24" step="0.25" inputmode="decimal" aria-label="時間（h）">
-      <button type="button" class="mini" id="hourPlus" aria-label="15分ふやす">＋15分</button>
+      <button type="button" class="btn sm" id="hourPlus" aria-label="15分ふやす">＋15分</button>
     </div>
   </div>
-  <label class="lbl" for="projInput" id="projLbl">案件名<em>集計に必要</em></label>
+  <label class="lbl" for="projInput" id="projLbl">案件</label>
   <div id="freeProj">
-    <div class="chips" id="projChips" style="margin-bottom:7px;"></div>
-    <input type="text" id="projInput" placeholder="例：A社 春キャンペーン／社内 定例" maxlength="40" enterkeyhint="next">
+    <div class="chips" id="projChips" style="margin-bottom:8px;"></div>
+    <input type="text" id="projInput" placeholder="A社 春キャンペーン" maxlength="40" enterkeyhint="next">
   </div>
   <div id="picker" class="hide">
     <button type="button" class="picked" id="pickSel"></button>
     <div id="pickBody">
-      <div class="ptabs" id="pickTabs" role="tablist">
-        <button type="button" data-t="recent">よく使う</button><button type="button" data-t="client">クライアント</button><button type="button" data-t="internal">社内</button><button type="button" data-t="company">全社</button>
+      <div class="seg" id="pickTabs" role="tablist">
+        <button type="button" data-t="recent">よく使う</button><button type="button" data-t="client">客先</button><button type="button" data-t="internal">社内</button><button type="button" data-t="company">全社</button>
       </div>
-      <input type="search" id="pickSearch" placeholder="🔍 案件名・クライアント名でさがす" enterkeyhint="search" aria-label="案件をさがす">
+      <input type="search" id="pickSearch" placeholder="案件名・クライアント名でさがす" enterkeyhint="search" aria-label="案件をさがす" style="margin-top:8px;">
       <div class="plist" id="pickList"></div>
     </div>
   </div>
-  <div class="two" style="margin-top:10px;">
+  <div class="two" style="margin-top:12px;">
     <div><span class="lbl" style="margin-top:0;">相手</span><div class="seg" id="segClient"><button type="button" data-v="社内">社内</button><button type="button" data-v="クライアント">クライアント</button></div></div>
     <div><span class="lbl" style="margin-top:0;">所属</span><div class="seg" id="segAssign"><button type="button" data-v="本属">本属</button><button type="button" data-v="兼務">兼務</button></div></div>
   </div>
   <div id="memoBlock">
-    <label class="lbl" for="memoInput">作業内容（なくてもOK）</label>
-    <input type="text" id="memoInput" placeholder="例：週次レポートの作成" maxlength="80" enterkeyhint="done">
+    <label class="lbl" for="memoInput">作業内容（任意）</label>
+    <input type="text" id="memoInput" placeholder="週次レポートの作成" maxlength="80" enterkeyhint="done">
   </div>
   <div id="presetBlock" class="hide">
-    <label class="lbl" for="presetLabel">ボタンに出す名前（短く）</label>
-    <input type="text" id="presetLabel" maxlength="16" placeholder="例：セブン" enterkeyhint="done">
+    <label class="lbl" for="presetLabel">ボタンの名前</label>
+    <input type="text" id="presetLabel" maxlength="16" placeholder="セブン" enterkeyhint="done">
   </div>
-  <div style="height:16px;"></div>
-  <button class="big" type="button" id="addBtn">この内容で記録する</button>
-  <div style="height:8px;"></div>
-  <button class="mini danger hide" type="button" id="delBtn" style="width:100%;">この記録を削除</button>
+  <button class="btn primary" type="button" id="addBtn" style="margin-top:16px;">記録する</button>
+  <button class="btn danger hide" type="button" id="delBtn" style="margin-top:8px;">この記録を削除</button>
 </div>
 
-<!-- QUICK JOB SHEET -->
+<!-- ジョブを入力（定型ジョブ） -->
 <div class="backdrop" id="qBackdrop"></div>
 <div class="sheet qsheet" id="qSheet" role="dialog" aria-modal="true" aria-labelledby="qTitle" aria-hidden="true">
   <div class="grip"></div>
   <button class="close" type="button" id="qClose" aria-label="閉じる">×</button>
-  <h3 id="qTitle">今日のジョブを入力</h3>
-  <p class="d" id="qSub" style="text-align:center;margin:0 0 8px;"></p>
+  <h3 id="qTitle">ジョブを入力</h3>
+  <p class="d center" id="qSub"></p>
   <div class="qsum">
     <div><span>勤務</span><b id="qWork">-</b></div>
     <div><span>入力</span><b id="qIn">0h</b></div>
     <div><span>のこり</span><b id="qLeft">-</b></div>
   </div>
-  <div class="gbar" style="max-width:none;margin:8px 0 10px;"><i id="qBar" style="width:0%"></i></div>
-  <div class="qunit"><span>1タップ＝</span><div class="seg" id="qUnit"><button type="button" data-u="1">1時間</button><button type="button" data-u="0.5">30分</button></div></div>
+  <div class="bar"><i id="qBar"></i></div>
   <div class="qgrid" id="qGrid"></div>
   <div class="qfoot">
-    <button class="linkbtn" type="button" id="qEdit">定型ジョブを編集</button>
+    <div class="seg sm" id="qUnit"><button type="button" data-u="1">1タップ 1h</button><button type="button" data-u="0.5">30分</button></div>
     <button class="linkbtn" type="button" id="qClear">やり直す</button>
   </div>
-  <button class="big" type="button" id="qDone">入力完了</button>
+  <button class="btn primary" type="button" id="qDone">入力完了</button>
+  <button class="linkbtn center" type="button" id="qEdit">定型ジョブを編集</button>
 </div>
 
-<!-- PRESET EDITOR -->
+<!-- 定型ジョブの編集 -->
 <div class="modal" id="presetModal" role="dialog" aria-modal="true" aria-labelledby="prHead"><div class="mbox wide">
   <h3 id="prHead">定型ジョブ</h3>
-  <p style="text-align:left;">毎日のようにやる仕事を5〜10個登録しておくと、タップだけで記録できます。上から順にボタンに並びます。</p>
+  <p class="d">上から順にボタンに並びます（最大10個）。</p>
   <ul class="prlist" id="prList"></ul>
-  <div class="rowbtn" style="margin-top:10px;"><button class="mini" type="button" id="prAuto">よく使う組み合わせから作る</button><button class="mini on" type="button" id="prAdd">＋ 追加</button></div>
-  <div style="height:10px;"></div>
-  <button class="mini" type="button" id="prClose" style="width:100%;">とじる</button>
+  <div class="row2" style="margin-top:10px;"><button class="btn" type="button" id="prAuto">よく使う組み合わせから作る</button><button class="btn primary" type="button" id="prAdd">＋ 追加</button></div>
+  <button class="btn" type="button" id="prClose" style="margin-top:8px;">閉じる</button>
 </div></div>
 
-<!-- DONE -->
-<div class="modal" id="doneModal" role="dialog" aria-modal="true" aria-labelledby="dnTitle"><div class="mbox">
-  <div style="width:150px;height:150px;margin:0 auto;" id="dnPic"></div>
-  <h3 id="dnTitle">入力完了！</h3>
-  <p id="dnText"></p>
-  <button class="big" type="button" id="dnKinka">⏰ きょうの画面に戻る</button>
-  <div style="height:8px;"></div>
-  <button class="mini" type="button" id="dnStay" style="width:100%;">ログくんで見る</button>
+<!-- 報告（出勤・退勤） -->
+<div class="modal" id="reportModal" role="dialog" aria-modal="true" aria-labelledby="rHead"><div class="mbox wide">
+  <div class="rtop"><div class="mascot sm" id="rPic"></div><div><h3 id="rHead">退勤報告</h3><p class="d" id="rNote" style="margin:0;"></p></div></div>
+  <textarea id="rText" rows="9" aria-label="報告文"></textarea>
+  <button class="btn primary" type="button" id="rSend" style="margin-top:10px;">LINE WORKS に送る</button>
+  <div class="row2" style="margin-top:8px;"><button class="btn" type="button" id="rCopy">コピー</button><button class="btn" type="button" id="rLater">閉じる</button></div>
 </div></div>
 
-<!-- MODALS -->
-<div class="modal" id="evoModal" role="dialog" aria-modal="true" aria-labelledby="evoTitle"><div class="mbox">
-  <div class="evo" id="evoStage"></div>
-  <div class="evo-text"><h3 id="evoTitle"></h3><p id="evoDesc"></p></div>
-  <button class="big" type="button" id="evoClose">やったね！</button>
-</div></div>
-<div class="modal" id="viewModal" role="dialog" aria-modal="true" aria-labelledby="viewTitle"><div class="mbox">
-  <div style="width:220px;height:220px;margin:0 auto;" id="viewPic"></div>
-  <h3 id="viewTitle"></h3><p id="viewDesc"></p>
-  <button class="mini" type="button" id="viewClose" style="width:100%;">とじる</button>
-</div></div>
+<!-- 案件登録 -->
 <div class="modal" id="projModal" role="dialog" aria-modal="true" aria-labelledby="pmHead"><div class="mbox wide">
   <h3 id="pmHead">案件登録</h3>
-  <div class="rule"><b>＜案件名ルール＞</b>
-    <span><em>① ≪全社≫_（固定案件名）</em>：全社共通業務</span>
-    <span><em>② 『社内』_（固定案件名）</em>：社内案件・プロジェクト</span>
-    <span><em>③ 【クライアント・取引先】_（部署・ブランド／カテゴリー名）_（案件名）</em></span>
+  <div class="rule">
+    <span>① ≪全社≫_（固定案件名）：全社共通業務</span>
+    <span>② 『社内』_（固定案件名）：社内案件・プロジェクト</span>
+    <span>③ 【クライアント・取引先】_（部署・ブランド／カテゴリー名）_（案件名）</span>
   </div>
-  <span class="lbl" style="text-align:left;">種類</span>
-  <div class="seg" id="pmType"><button type="button" data-v="client" class="on">③ クライアント</button><button type="button" data-v="internal">② 社内</button><button type="button" data-v="company">① 全社</button></div>
+  <div class="seg" id="pmType" style="margin-top:10px;"><button type="button" data-v="client" class="on">③ クライアント</button><button type="button" data-v="internal">② 社内</button><button type="button" data-v="company">① 全社</button></div>
   <div id="pmClientRow">
-    <label class="lbl" for="pmClient" style="text-align:left;">クライアント・取引先<em>必須</em></label>
-    <input type="text" id="pmClient" list="pmClients" maxlength="30" placeholder="例：SEJ"><datalist id="pmClients"></datalist>
-    <label class="lbl" for="pmDept" style="text-align:left;">部署・ブランド／カテゴリー名（なくてもOK）</label>
-    <input type="text" id="pmDept" maxlength="30" placeholder="例：マーケ戦略">
+    <label class="lbl" for="pmClient">クライアント・取引先</label>
+    <input type="text" id="pmClient" list="pmClients" maxlength="30" placeholder="SEJ"><datalist id="pmClients"></datalist>
+    <label class="lbl" for="pmDept">部署・ブランド／カテゴリー（任意）</label>
+    <input type="text" id="pmDept" maxlength="30" placeholder="マーケ戦略">
   </div>
-  <label class="lbl" for="pmTitleIn" style="text-align:left;" id="pmTitleLbl">案件名<em>必須</em></label>
-  <input type="text" id="pmTitleIn" maxlength="40" placeholder="例：SNS分析">
+  <label class="lbl" for="pmTitleIn" id="pmTitleLbl">案件名</label>
+  <input type="text" id="pmTitleIn" maxlength="40" placeholder="SNS分析">
   <div class="preview">登録される名前<b id="pmPreview">—</b></div>
-  <div class="rowbtn"><button class="mini" type="button" id="pmCancel">キャンセル</button><button class="mini on" type="button" id="pmSave">登録</button></div>
+  <div class="row2"><button class="btn" type="button" id="pmCancel">キャンセル</button><button class="btn primary" type="button" id="pmSave">登録</button></div>
 </div></div>
 <div class="modal" id="bulkModal" role="dialog" aria-modal="true" aria-labelledby="bkHead"><div class="mbox wide">
   <h3 id="bkHead">まとめて登録</h3>
-  <p style="text-align:left;">いまの案件一覧を1行に1件ずつ貼り付けてください。≪全社≫・『社内』・【クライアント】の形から自動で振り分けます。すでにある案件は飛ばします。</p>
-  <textarea id="bkText" rows="9" placeholder="【SEJ】_マーケ戦略_SNS分析&#10;『社内』_販促創研コラム&#10;≪全社≫_全社会議"></textarea>
-  <p class="d" id="bkPreview" style="text-align:left;margin:8px 0 12px;"></p>
-  <div class="rowbtn"><button class="mini" type="button" id="bkCancel">キャンセル</button><button class="mini on" type="button" id="bkGo">登録</button></div>
+  <p class="d">案件名を1行に1件ずつ貼り付けます。≪全社≫・『社内』・【クライアント】の形から自動で振り分け、すでにある案件は飛ばします。</p>
+  <textarea id="bkText" rows="9" placeholder="【SEJ】_マーケ戦略_SNS分析&#10;『社内』_販促創研コラム"></textarea>
+  <p class="d" id="bkPreview" style="margin:8px 0 12px;"></p>
+  <div class="row2"><button class="btn" type="button" id="bkCancel">キャンセル</button><button class="btn primary" type="button" id="bkGo">登録</button></div>
 </div></div>
 <div class="modal" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="cfTitle"><div class="mbox">
-  <h3 id="cfTitle">確認</h3><p id="cfText"></p>
-  <div class="rowbtn"><button class="mini" type="button" id="cfNo">やめる</button><button class="mini danger" type="button" id="cfYes">実行する</button></div>
+  <h3 id="cfTitle">確認</h3><p id="cfText" class="d"></p>
+  <div class="row2"><button class="btn" type="button" id="cfNo">やめる</button><button class="btn danger" type="button" id="cfYes">実行する</button></div>
 </div></div>
 
-<div class="kk" id="k_layer"><div class="backdrop" id="k_backdrop"></div>
-<div class="sheet" id="k_sheet"><div class="grip"></div><button class="close" type="button" id="k_closeSheet" aria-label="閉じる">×</button><div id="k_sheetBody"></div></div>
-<div class="kmodal" id="k_modal"><div class="kmbox" id="k_mbox"></div></div></div>
+<!-- 勤怠の申請シート・まとめ -->
+<div class="kk" id="k_layer">
+  <div class="backdrop" id="k_backdrop"></div>
+  <div class="sheet" id="k_sheet"><div class="grip"></div><button class="close" type="button" id="k_closeSheet" aria-label="閉じる">×</button><div id="k_sheetBody"></div></div>
+  <div class="kmodal" id="k_modal"><div class="kmbox" id="k_mbox"></div></div>
+</div>
+
 <nav class="nav" aria-label="メニュー">
-  <button type="button" class="on" data-tab="kinka"><em aria-hidden="true">⏰</em>きょう</button>
-  <button type="button" data-tab="home"><em aria-hidden="true">🌱</em>ジョブ</button>
-  <button type="button" data-tab="tc"><em aria-hidden="true">🗓</em>タイムカード</button>
-  <button type="button" data-tab="log"><em aria-hidden="true">📅</em>きろく</button>
-  <button type="button" data-tab="admin" class="hide" id="navAdmin"><em aria-hidden="true">🗂️</em>マスタ<i class="badge hide" id="k_badge">0</i></button>
-  <button type="button" data-tab="more"><em aria-hidden="true">⚙️</em>せってい</button>
+  <button type="button" class="on" data-tab="kinka"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>きょう</button>
+  <button type="button" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14M5 10h14M5 15h9M5 20h6"/></svg>ジョブ</button>
+  <button type="button" data-tab="tc"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>タイムカード</button>
+  <button type="button" data-tab="admin" class="hide" id="navAdmin"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg>マスタ<i class="badge hide" id="k_badge">0</i></button>
+  <button type="button" data-tab="more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>せってい</button>
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<div class="update hide" id="updateBar">新しいバージョンがあります <button type="button" id="updateBtn">更新する</button></div>
-<div class="confetti" id="confetti" aria-hidden="true"></div>
+<div class="update hide" id="updateBar">新しいバージョンがあります <button type="button" id="updateBtn">更新</button></div>
 
 <script src="js/config.js"></script>
 <script src="js/cloud.js"></script>

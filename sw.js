@@ -1,5 +1,5 @@
 /* ログくん Service Worker：アプリ本体をキャッシュしてオフラインでも開けるようにする */
-var VERSION = "logkun-v2.0.0";
+var VERSION = "logkun-v3.0.0";
 var ASSETS = [
   "./",
   "./index.html",

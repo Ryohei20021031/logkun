@@ -194,9 +194,9 @@
     $("k_tIn").textContent = dd.in != null ? hm(dd.in) : "-"; $("k_tInM").textContent = dd.in != null ? (dd.inM || "") : "";
     $("k_tOut").textContent = dd.out != null ? hm(dd.out) : "-"; $("k_tOutM").textContent = dd.out != null ? (dd.outM || "") : "";
     var b = $("k_punchBtn");
-    if (dd.in == null) { b.className = "punch"; b.innerHTML = "出勤する<small>1タップで打刻（位置(携帯)・" + DIV + "）</small>"; b.disabled = false; }
-    else if (dd.out == null) { b.className = "punch out"; b.innerHTML = "退勤する<small>押したら今日のまとめを出します</small>"; b.disabled = false; }
-    else { b.className = "punch done"; b.innerHTML = "今日はおつかれさま<small>出勤 " + hm(dd.in) + "／退勤 " + hm(dd.out) + "</small>"; b.disabled = true; }
+    if (dd.in == null) { b.className = "punch"; b.innerHTML = "出勤する"; b.disabled = false; }
+    else if (dd.out == null) { b.className = "punch out"; b.innerHTML = "退勤する<small>このあとジョブを入力します</small>"; b.disabled = false; }
+    else { b.className = "punch done"; b.innerHTML = "おつかれさまでした<small>出勤 " + hm(dd.in) + "／退勤 " + hm(dd.out) + "</small>"; b.disabled = true; }
     var al = alertsList();
     $("k_alertCard").classList.toggle("hide", !al.length);
     $("k_alerts").innerHTML = al.map(function (a, i) { return '<div class="alert' + (a.kind === "fix" ? " red" : "") + '"><div><b>' + esc(a.text) + "</b>" + esc(a.sub) + '</div><button type="button" class="go" data-alert="' + i + '">申請する</button></div>'; }).join("");
@@ -247,18 +247,7 @@
   var PRESETS = [[null, "いま"], [540, "9:00"], [720, "12:00"], [1080, "18:00"], [1170, "19:30"]];
   function renderHow() {
     $("k_timebar").innerHTML = PRESETS.map(function (p, i) { return '<button type="button" data-preset="' + i + '" class="' + (p[0] === clockOverride ? "on" : "") + '">' + p[1] + "</button>"; }).join("");
-    var r = restricted();
-    $("k_win").className = "win " + (r ? "ng" : "ok");
-    $("k_win").textContent = (r ? "いまはAPIの利用禁止時間帯です。打刻以外は待ち行列に入れ、明けたら送ります。" : "いまはAPIを使える時間帯です。") + (S.queue.length ? "（待ち " + S.queue.length + "件）" : "");
-    $("k_log").innerHTML = S.log.length ? S.log.map(function (l) { var c = l.state.indexOf("待ち") === 0 ? "q" : "ok"; return "<li>" + l.t + ' <span class="m">' + l.method + "</span> " + esc(l.path) + '<br><span class="' + c + '">' + esc(l.state) + "</span>　" + esc(l.desc) + "</li>"; }).join("") : "<li>まだ記録はありません。</li>";
     Array.prototype.forEach.call($("k_thSeg").children, function (x) { x.classList.toggle("on", +x.getAttribute("data-th") === (S.th || 10)); });
-    var C = [
-      ["シフト申請（1期間分）", "日数×約7", "パターンを選んで日付を押す＋勤革時で1回", "日の≡ → スケジュール申請 → パターンを長い一覧から選ぶ → 予定を確認 → 申請メッセージ → 申請、を変える日の数だけ", "在宅・有休・半休も同じ画面で。1期間分をまとめて勤革時の一括申請で1回で出す"],
-      ["時間外勤務申請", "約8", "1＋勤革時で申請", "日の≡ → 時間外勤務申請 → 種別 → 終了日 → 終了時刻を入力 → 申請メッセージ → 申請", "通知の「申請する」で中身ができる。勤革時で貼って申請。出たかは自動確認"],
-      ["打刻申請", "約7", "1＋勤革時で申請", "日の≡ → 打刻申請 → 打刻種別 → 時刻を4桁で入力 → 打刻所属を確認 → 申請メッセージ → 申請", "打ち忘れの通知から。中身ができた状態で勤革時へ"],
-      ["上長の承認", "―", "1", "", "キンカくんで1タップ。勤革時の承認として残る"]
-    ];
-    $("k_cmp").innerHTML = C.map(function (r) { return '<div class="lbl" style="margin-top:10px;">' + r[0] + '</div><div class="cmp"><div class="b"><span>いまの勤革時</span><b style="font-size:16px;">' + r[1] + '</b></div><div class="a"><span>キンカくん</span><b style="font-size:13px;">' + r[2] + "</b></div></div>" + (r[3] ? '<p class="steps">いま：' + esc(r[3]) + "</p>" : "") + '<p class="steps">キンカくん：' + esc(r[4]) + "</p>"; }).join("");
   }
   function renderAll() { day(today()); renderHome(); renderTC(); renderMgr(); renderHow(); $("k_kinka").innerHTML = kinkaSVG(mood); }
 
@@ -283,8 +272,8 @@
     if (dd.in == null) {
       dd.in = m; dd.inM = loc; api("POST", "/daily-workings/timerecord/" + EMP.key, "出勤打刻 " + hm(m) + "（code:1、打刻所属：" + DIV + "、緯度・経度つき）", true); save();
       var b0 = bridge(); b0.session = { date: t, start: Date.now(), inMin: m }; b0.finish = null; setBridge(b0);
-      renderAll(); renderLk(); window.dispatchEvent(new CustomEvent("kinka:session"));
-      say(p && p.kind === "shift" && m > p.s ? "出勤を記録したよ。予定（" + hm(p.s) + "）より少しおそめだね。ログくんの計測も始めたよ。" : "出勤を記録したよ。ログくんの計測も始めたよ！", "happy", true); toast("出勤 " + hm(m) + " を打刻・ログくんの計測を開始しました"); return;
+      renderAll(); renderLk(); window.dispatchEvent(new CustomEvent("kinka:session", { detail: { shift: (schedLabel(dd) || "").replace("（基本9-18）", "（9-18）") } }));
+      say(p && p.kind === "shift" && m > p.s ? "出勤 " + hm(m) + "。予定（" + hm(p.s) + "）より少しおそめ。" : "出勤 " + hm(m) + "。いってらっしゃい。", "happy", true); return;
     }
     if (dd.out == null) {
       dd.out = Math.max(m, dd.in + 1); dd.outM = loc; api("POST", "/daily-workings/timerecord/" + EMP.key, "退勤打刻 " + hm(dd.out) + "（code:2、打刻所属：" + DIV + "、緯度・経度つき）", true);
@@ -548,15 +537,16 @@
   setInterval(renderLk, 1000);
   (function () {
     var f = bridge().finish;
-    if (S.pendingSummary && S.days[S.pendingSummary] && S.days[S.pendingSummary].out != null && (!f || f.done || f.date !== S.pendingSummary)) {
+    if (S.pendingSummary && S.days[S.pendingSummary] && S.days[S.pendingSummary].out != null && (!f || f.done || f.date !== S.pendingSummary) && needOt(S.pendingSummary)) {
       var ds = S.pendingSummary; S.pendingSummary = null; save(); setTimeout(function () { showSummary(ds); }, 300);
     }
   })();
   window.addEventListener("storage", function (e) { if (e.key === BKEY) renderLk(); });
   window.addEventListener("logkun:jobsdone", function () {
     var ds = S.pendingSummary || today();
-    if (S.days[ds] && S.days[ds].out != null) { S.pendingSummary = null; save(); renderAll(); setTimeout(function () { showSummary(ds); }, 250); }
+    if (S.days[ds] && S.days[ds].out != null) { S.pendingSummary = null; save(); renderAll(); greet(); if (needOt(ds)) setTimeout(function () { showSummary(ds); }, 250); }
   });
+  function needOt(ds) { var d = S.days[ds]; return !!(d && d.out != null && calc(ds).after >= (S.th || 10) && !hasReq(ds, "時間外勤務申請", "予定後時間外勤務")); }
   window.Kinka = { render: function () { renderAll(); renderLk(); } };
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { load(); renderAll(); renderLk(); } });
 

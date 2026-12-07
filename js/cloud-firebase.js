@@ -235,13 +235,15 @@
     saveProfile: function (spId, me, data) { return setDoc("/profiles/" + me.uid, { uid: me.uid, email: me.email, data: JSON.stringify(data), updatedAt: Date.now() }).then(function () { return me.uid; }); },
 
     getMaster: function () {
-      return Promise.all([getDoc("/master/categories"), listCol("projects"), getDoc("/settings/admins").catch(function () { return null; })]).then(function (r) {
+      return Promise.all([getDoc("/master/categories"), listCol("projects"), getDoc("/settings/admins").catch(function () { return null; }), getDoc("/settings/app").catch(function () { return null; })]).then(function (r) {
         if (r[2]) setDyn(r[2].emails || []);
+        var appSet = r[3] || {};
         var cats = r[0] || {}, projects = r[1].map(function (p) { p.id = p._id; return p; });
         projects.sort(function (a, b) { return (a.name || "") < (b.name || "") ? -1 : 1; });
-        return { saku: cats.saku || [], sou: cats.sou || [], projects: projects, project: projects.filter(function (p) { return p.active !== false; }).map(function (p) { return p.name; }) };
+        return { lwRelay: appSet.lwRelay || "", saku: cats.saku || [], sou: cats.sou || [], projects: projects, project: projects.filter(function (p) { return p.active !== false; }).map(function (p) { return p.name; }) };
       });
     },
+    saveAppSettings: function (o) { return setDoc("/settings/app", { lwRelay: o.lwRelay || "", updatedAt: Date.now() }); },
     saveMaster: function (m) { return setDoc("/master/categories", { saku: m.saku, sou: m.sou, updatedAt: Date.now() }); },
     saveProject: function (p, me) {
       var id = p.id || ("p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
