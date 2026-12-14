@@ -1,0 +1,16 @@
+/* キンカくん（デモ）Service Worker：オフラインでも開けるようにする */
+var VERSION = "kinka-demo-v1.0.0";
+var ASSETS = ["./", "./index.html", "./app.css", "./app.js", "./manifest.webmanifest", "../icons/kinka-180.png", "../icons/kinka-192.png", "../icons/kinka-512.png"];
+self.addEventListener("install", function (e) { e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); })); });
+self.addEventListener("activate", function (e) {
+  e.waitUntil(caches.keys().then(function (keys) { return Promise.all(keys.filter(function (k) { return k.indexOf("kinka-demo-") === 0 && k !== VERSION; }).map(function (k) { return caches.delete(k); })); }).then(function () { return self.clients.claim(); }));
+});
+self.addEventListener("fetch", function (e) {
+  var req = e.request; if (req.method !== "GET") return;
+  var url = new URL(req.url); if (url.origin !== self.location.origin) return;
+  // 新しい版を優先し、つながらないときはキャッシュ
+  e.respondWith(fetch(req).then(function (res) {
+    if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req.mode === "navigate" ? "./index.html" : req, copy); }); }
+    return res;
+  }).catch(function () { return caches.match(req.mode === "navigate" ? "./index.html" : req, { ignoreSearch: true }); }));
+});

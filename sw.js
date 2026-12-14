@@ -1,5 +1,5 @@
 /* ログくん Service Worker：アプリ本体をキャッシュしてオフラインでも開けるようにする */
-var VERSION = "logkun-v3.1.0";
+var VERSION = "logkun-v3.1.1";
 var ASSETS = [
   "./",
   "./index.html",
@@ -40,6 +40,7 @@ self.addEventListener("fetch", function (e) {
   if (req.method !== "GET") return;
   var url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.indexOf("/kinka/") !== -1) return;   // キンカくん（デモ）は自分の Service Worker で動く
   // ページ本体は index.html のキャッシュを返す（JS/CSS と版をそろえるため。更新は VERSION を上げて配る）
   if (req.mode === "navigate") {
     e.respondWith(caches.match("./index.html").then(function (hit) { return hit || fetch(req); }));
