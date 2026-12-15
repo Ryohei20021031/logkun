@@ -1,66 +1,22 @@
-/* ログくん Service Worker：アプリ本体をキャッシュしてオフラインでも開けるようにする */
-var VERSION = "logkun-v3.1.1";
-var ASSETS = [
-  "./",
-  "./index.html",
-  "./css/app.css",
-  "./js/config.js",
-  "./js/cloud.js",
-  "./js/cloud-firebase.js",
-  "./js/vendor/firebase-app-compat.js",
-  "./js/vendor/firebase-auth-compat.js",
-  "./js/app.js",
-  "./js/kinka.js",
-  "./js/vendor/msal-browser.min.js",
-  "./manifest.webmanifest",
-  "./icons/favicon.svg",
-  "./icons/favicon-32.png",
-  "./icons/apple-touch-icon.png",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./icons/maskable-512.png"
-];
-
-self.addEventListener("install", function (e) {
-  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(ASSETS); }));
-});
+/*
+ * 片付け用 Service Worker（v4）
+ * 以前の「キンカ＆ログ」が保存した古いファイル（logkun-*）を消し、自分自身の登録も外す。
+ * 開いていた画面は読み直して、キンカくん（/kinka/）に移る。
+ * キンカくん本体の Service Worker（/kinka/sw.js）には触らない。
+ */
+self.addEventListener("install", function () { self.skipWaiting(); });
 
 self.addEventListener("activate", function (e) {
   e.waitUntil(
-    caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== VERSION; }).map(function (k) { return caches.delete(k); }));
-    }).then(function () { return self.clients.claim(); })
-  );
-});
-
-self.addEventListener("message", function (e) { if (e.data === "skipWaiting") self.skipWaiting(); });
-
-self.addEventListener("fetch", function (e) {
-  var req = e.request;
-  if (req.method !== "GET") return;
-  var url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.indexOf("/kinka/") !== -1) return;   // キンカくん（デモ）は自分の Service Worker で動く
-  // ページ本体は index.html のキャッシュを返す（JS/CSS と版をそろえるため。更新は VERSION を上げて配る）
-  if (req.mode === "navigate") {
-    e.respondWith(caches.match("./index.html").then(function (hit) { return hit || fetch(req); }));
-    return;
-  }
-  // 接続設定はネット優先（管理者の追加などをすぐ反映するため）
-  if (url.pathname.slice(-13) === "/js/config.js") {
-    e.respondWith(fetch(req).then(function (res) {
-      if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put("./js/config.js", copy); }); }
-      return res;
-    }).catch(function () { return caches.match("./js/config.js"); }));
-    return;
-  }
-  // それ以外：キャッシュ優先（クエリ違いも同じファイルとして扱う）
-  e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(function (hit) {
-      return hit || fetch(req).then(function (res) {
-        if (res && res.ok) { var copy = res.clone(); caches.open(VERSION).then(function (c) { c.put(req, copy); }); }
-        return res;
-      });
-    })
+    caches.keys()
+      .then(function (keys) { return Promise.all(keys.filter(function (k) { return /^logkun-/.test(k); }).map(function (k) { return caches.delete(k); })); })
+      .then(function () { return self.registration.unregister(); })
+      .then(function () { return self.clients.matchAll({ type: "window" }); })
+      .then(function (list) {
+        return Promise.all(list.map(function (c) {
+          if (/\/kinka\//.test(c.url)) return null;
+          return c.navigate ? c.navigate(c.url).catch(function () {}) : null;
+        }));
+      })
   );
 });

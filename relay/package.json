@@ -1,0 +1,9 @@
+{
+  "name": "kinka-kot-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "キンカくん と KING OF TIME（勤革時）をつなぐ中継サーバー",
+  "main": "kot-relay.js",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node kot-relay.js", "mock": "node mock-kot.js" }
+}
