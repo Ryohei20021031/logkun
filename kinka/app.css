@@ -208,3 +208,54 @@ select.tin{background-image:linear-gradient(45deg,transparent 50%,#6b6f73 50%),l
   .bar{margin:8px 0;}
   #tcBtn{margin-top:10px!important;min-height:42px;}
 }
+
+/* ほかの端末で使う */
+.share{display:grid;gap:12px;}
+.share b{display:block;font-size:13px;margin-bottom:6px;}
+.sh-qr{text-align:center;border:1px solid var(--line);border-radius:10px;padding:10px;}
+.sh-qr img{display:block;margin:0 auto 6px;width:180px;height:auto;}
+.urlrow{display:flex;gap:6px;}
+.urlrow .tin{flex:1;min-width:0;font-size:13px;color:var(--sub);}
+.urlrow .btn{width:auto;flex:none;}
+
+/* ===== パソコン（横に広い画面） ===== */
+@media (min-width:900px){
+  body{padding-bottom:0;padding-left:200px;font-size:15.5px;}
+  .top{max-width:1080px;padding:16px 28px 12px;}
+  .top h1{font-size:18px;}
+  .app{max-width:1080px;padding:0 28px 28px;}
+  .nav{top:0;bottom:0;left:0;right:auto;width:200px;max-width:none;margin:0;flex-direction:column;justify-content:flex-start;gap:4px;padding:72px 12px 16px;border-top:0;border-right:1px solid var(--line);}
+  .nav button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;min-height:46px;padding:0 14px;border-radius:10px;font-size:14px;color:var(--sub);}
+  .nav button:hover{background:var(--soft);}
+  .nav button.on{background:var(--pri-s);color:var(--pri);}
+  .nav svg{width:22px;height:22px;}
+  .badge{position:static;margin-left:auto;}
+  #tab-punch.on{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px;align-items:start;}
+  #tab-sum.on{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:start;}
+  #tab-req.on{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;align-items:start;}
+  #tab-req .tiles{grid-template-columns:1fr;margin:0;}
+  #tab-req .tile{flex-direction:row;align-items:center;min-height:72px;gap:12px;flex-wrap:wrap;}
+  #tab-req .tile span{width:100%;margin-left:36px;margin-top:-8px;}
+  #tab-req .hint{grid-column:1;}
+  #tab-req .card{grid-column:2;grid-row:1 / span 2;}
+  #pending{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;}
+  #pending li{border-top:1px solid var(--line);padding-top:10px;}
+  #pending li:nth-child(-n+2){border-top:0;padding-top:0;}
+  .card{padding:18px;margin:0;}
+  .clock{font-size:52px;}
+  .pic{width:72px;height:72px;}
+  .punch{min-height:76px;font-size:23px;}
+  .btn,.tile,.chip,.cd,.punch,.go,.ap button,.period button,.timebar button,.menubtn{transition:background .15s,border-color .15s;}
+  .btn:hover,.tile:hover,.period button:hover,.menubtn:hover{background:var(--soft);}
+  .btn.primary:hover{background:var(--pri-d);}
+  .chip:hover,.cd:not(:disabled):not(.sel):hover{border-color:var(--pri);}
+  .alert .go:hover{background:#000;}
+  /* 申請シートは画面中央のウィンドウに */
+  .sheet{left:50%;right:auto;bottom:auto;top:50%;width:560px;max-width:calc(100vw - 48px);max-height:88vh;border-radius:16px;transform:translate(-50%,-46%) scale(.98);opacity:0;pointer-events:none;transition:transform .2s,opacity .2s;padding:10px 22px 22px;}
+  .sheet.on{transform:translate(-50%,-50%) scale(1);opacity:1;pointer-events:auto;}
+  .grip{display:none;}
+  .share{grid-template-columns:1fr 1fr;}
+  .sh-link{grid-column:1 / -1;}
+  .toast{bottom:28px;left:calc(50% + 100px);}
+}
+@media (min-width:900px) and (max-height:620px){ .clock{font-size:40px;} }

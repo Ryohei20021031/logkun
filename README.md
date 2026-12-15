@@ -27,9 +27,9 @@ iPhone の Safari は、しばらく開かないサイトのデータを消す�
 
 ## キンカくん（勤怠デモ・単独アプリ）
 
-**▶ https://ryohei20021031.github.io/logkun/kinka/** ／ 業務iPhone用QR：[docs/kinka-qr.png](docs/kinka-qr.png)
+**▶ https://ryohei20021031.github.io/logkun/kinka/** ／ 入れ方（PC・スマホ）：[docs/KINKA-DEMO.md](docs/KINKA-DEMO.md) ／ 業務iPhone用QR：[docs/kinka-qr.png](docs/kinka-qr.png)
 
-ジョブログとは切り離した、勤怠だけのデモです。ログイン不要・データはその端末の中だけ。
+ジョブログとは切り離した、勤怠だけのデモです。ログイン不要・データはその端末の中だけ。スマホは下メニュー、PCは左メニュー＋2列表示。
 
 | 下メニュー | 中身 |
 | --- | --- |

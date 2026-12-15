@@ -526,14 +526,70 @@
     openSheet('<h3>メニュー</h3>' +
       '<div class="mrow"><span class="grp">デモの時計（打刻の時刻を動かす）</span><div class="timebar" id="timebar">' + PRESETS.map(function (p, i) { return '<button type="button" data-preset="' + i + '" class="' + (p[0] === clockOverride ? "on" : "") + '">' + p[1] + "</button>"; }).join("") + "</div></div>" +
       '<div class="mrow"><span class="grp">「申請が必要かも」と知らせる目安（予定との差）</span><div class="seg" id="thSeg">' + [1, 10, 15, 30].map(function (x) { return '<button type="button" data-th="' + x + '" class="' + ((S.th || 10) === x ? "on" : "") + '">' + x + "分</button>"; }).join("") + "</div></div>" +
-      '<div class="mrow"><span class="grp">ホーム画面に置く（iPhone）</span><ol class="howto"><li>Safari でこのページを開く</li><li>共有ボタン（□に↑）→「ホーム画面に追加」</li><li>「追加」を押すと、キンカくんのアイコンができる</li></ol></div>' +
+      '<div class="mrow"><span class="grp">ほかの端末で使う</span>' + shareHTML() + "</div>" +
       '<div class="mrow"><button class="btn danger" type="button" id="resetBtn">デモを最初に戻す</button></div>' +
       '<p class="note">プロトタイプです。打刻・申請・承認はこの端末の中だけで動き、勤革時（KING OF TIME）には送りません。</p>');
     $("timebar").onclick = function (e) { var b = e.target.closest("[data-preset]"); if (!b) return; clockOverride = PRESETS[+b.getAttribute("data-preset")][0]; Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); renderAll(); toast("時刻を " + (clockOverride == null ? "いま" : hm(clockOverride)) + " にしました"); };
     $("thSeg").onclick = function (e) { var b = e.target.closest("[data-th]"); if (!b) return; S.th = +b.getAttribute("data-th"); save(); Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); renderAll(); };
+    bindShare();
     $("resetBtn").onclick = function () { S = seed(); save(); clockOverride = null; viewPeriod = null; showAllReq = false; closeSheet(); renderAll(); showTab(role === "mgr" ? "ok" : "punch"); toast("デモを最初に戻しました"); };
   }
   $("menuBtn").addEventListener("click", openMenu);
+
+
+  // ===== ほかの端末で使う（スマホは QR、PC はインストール／ショートカット／リンク） =====
+  var APP_URL = location.origin + location.pathname.replace(/index\.html$/, "");
+  var deferredPrompt = null;
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); deferredPrompt = e; });
+  window.addEventListener("appinstalled", function () { deferredPrompt = null; toast("アプリとして追加しました"); });
+  function isIOS() { return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }
+  function isMobile() { return isIOS() || /Android/.test(navigator.userAgent); }
+  function isMac() { return /Mac/.test(navigator.platform) && !isIOS(); }
+  function standalone() { return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true; }
+  function shareHTML() {
+    var h = '<div class="share">';
+    if (!isMobile()) {
+      h += '<div class="sh-pc"><b>このPCで使う</b>' +
+        (standalone() ? '<p class="d">アプリとして開いています。</p>'
+          : '<button class="btn primary" type="button" id="instBtn">アプリとしてインストール</button>' +
+            '<p class="d" id="instNote" style="margin:6px 0 0;"></p>') +
+        '<button class="btn" type="button" id="scBtn" style="margin-top:8px;">デスクトップにショートカットを置く</button>' +
+        '</div><div class="sh-qr"><b>スマホで使う</b><img src="qr.png" alt="キンカくんのQRコード" width="170" height="170"><p class="d">スマホのカメラでこの画面のQRを読み取り、開いたページで「ホーム画面に追加」。</p></div>';
+    } else {
+      h += '<div class="sh-pc"><b>このスマホのホーム画面に置く</b><ol class="howto">' +
+        (isIOS() ? "<li>Safari でこのページを開く</li><li>共有ボタン（□に↑）→「ホーム画面に追加」</li><li>「追加」を押す</li>" : "<li>Chrome のメニュー（︙）→「ホーム画面に追加」または「アプリをインストール」</li>") + "</ol></div>";
+    }
+    h += '<div class="sh-link"><b>リンクを送る</b><div class="urlrow"><input class="tin" type="text" readonly value="' + esc(APP_URL) + '" aria-label="キンカくんのURL" id="urlBox"><button class="btn" type="button" id="copyUrl">コピー</button></div>' +
+      (navigator.share && isMobile() ? '<button class="btn" type="button" id="shareUrl" style="margin-top:8px;">共有（メール・Teams など）</button>' : "") + "</div></div>";
+    return h;
+  }
+  function bindShare() {
+    if ($("instBtn")) {
+      var note = $("instNote");
+      if (!deferredPrompt) {
+        var edge = /Edg\//.test(navigator.userAgent), chrome = /Chrome\//.test(navigator.userAgent) && !edge;
+        note.textContent = edge ? "うまくいかないときは、Edge の右上「…」→「アプリ」→「このサイトをアプリとしてインストール」。"
+          : chrome ? "うまくいかないときは、アドレスバー右の「インストール」アイコン、または Chrome の「︙」→「キャスト、保存、共有」→「ページをアプリとしてインストール」。"
+          : isMac() ? "Safari では「ファイル」→「Dock に追加」。Chrome・Edge ならアプリとしてインストールできます。"
+          : "Chrome か Edge で開くと、アプリとしてインストールできます。";
+      }
+      $("instBtn").onclick = function () {
+        if (!deferredPrompt) { toast("ブラウザのメニューからインストールしてください（下の説明）"); return; }
+        deferredPrompt.prompt(); deferredPrompt.userChoice.then(function () { deferredPrompt = null; }, function () {});
+      };
+    }
+    if ($("scBtn")) $("scBtn").onclick = function () {
+      var mac = isMac(), name = mac ? "キンカくん.webloc" : "キンカくん.url";
+      var body = mac ? '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>URL</key><string>' + APP_URL + "</string></dict></plist>\n"
+        : "[InternetShortcut]\r\nURL=" + APP_URL + "\r\nIconFile=" + APP_URL.replace(/kinka\/$/, "") + "icons/kinka.ico\r\nIconIndex=0\r\n";
+      var url = URL.createObjectURL(new Blob([body], { type: "application/octet-stream" })), a = document.createElement("a");
+      a.href = url; a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 3000);
+      toast("「" + name + "」を保存しました。デスクトップに置くと、ダブルクリックで開けます");
+    };
+    $("copyUrl").onclick = function () { copyText(APP_URL).then(function () { toast("リンクをコピーしました"); }, function () { $("urlBox").select(); toast("リンクを選びました。コピーしてください"); }); };
+    if ($("shareUrl")) $("shareUrl").onclick = function () { navigator.share({ title: "キンカくん", url: APP_URL }).catch(function () {}); };
+  }
 
   // ===== その他 =====
   function toast(msg) { var t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove("on"); }, 2600); }
