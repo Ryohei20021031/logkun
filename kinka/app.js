@@ -10,6 +10,8 @@
   var CFG = window.KINKA_CONFIG || {};
   var MODE_KEY = "kinka-mode";
   function readMode() { try { return localStorage.getItem(MODE_KEY); } catch (e) { return null; } }
+  // 中継サーバーのURL：アプリの「勤革時との連携」で入れた値を優先（なければ config.js）
+  try { var _ru = localStorage.getItem("kinka-relay"); if (_ru) CFG.relayUrl = _ru; } catch (e) {}
   var LIVE = !!CFG.relayUrl && readMode() !== "demo";
 
   // ===== 勤務パターン =====
@@ -243,6 +245,7 @@
     $("clock").innerHTML = pad(d.getHours()) + ":" + pad(d.getMinutes()) + "<small>" + (d.getMonth() + 1) + "月" + d.getDate() + "日（" + WD[d.getDay()] + "）" + (clockOverride != null ? "・デモの時刻" : "") + (LIVE ? syncLabel() : "") + "</small>";
     var st = dd.in == null ? (dd.pat || LIVE ? ["pre", "勤務前"] : ["off", "休日"]) : dd.out == null ? ["on", "勤務中"] : ["done", "退勤済み"];
     $("hStat").innerHTML = '<i class="dot ' + st[0] + '"></i>' + st[1] + (st[0] === "on" ? '<span>' + dur(Math.max(0, m - dd.in)) + " 経過</span>" : "");
+    $("kotPill").innerHTML = kotPill(); $("kotPill").classList.toggle("on", LIVE);
     $("tl").innerHTML = timeline(dd, m);
     $("tSched").textContent = (schedLabel(dd) || "休日").replace("（基本9-18）", "");
     $("tIn").textContent = dd.in != null ? hm(dd.in) : "–";
@@ -364,12 +367,12 @@
     var t = today(), dd = day(t), m = nowMin(), p = dp(dd);
     if (LIVE) return livePunch(this);
     if (dd.in == null) {
-      dd.in = m; save(); renderAll();
+      dd.in = m; save(); renderAll(); kotLog("POST", "/daily-workings/timerecord/{employeeKey}", "出勤 " + hm(m) + " を打刻");
       say(p && p.kind === "shift" && p.s != null && m > p.s ? "出勤 " + hm(m) + "。予定（" + hm(p.s) + "）より少しおそめ。" : "出勤 " + hm(m) + "。いってらっしゃい。", true);
       toast("出勤 " + hm(m) + " を打刻しました"); return;
     }
     if (dd.out == null) {
-      dd.out = Math.max(m, dd.in + 1); save(); renderAll(); say("おつかれさまでした。", true);
+      dd.out = Math.max(m, dd.in + 1); save(); renderAll(); say("おつかれさまでした。", true); kotLog("POST", "/daily-workings/timerecord/{employeeKey}", "退勤 " + hm(dd.out) + " を打刻");
       if (!otPrompt(t)) toast("退勤 " + hm(dd.out) + " を打刻しました");
     }
   });
@@ -409,7 +412,7 @@
   function submitReq(r, text, keepOpen) {
     if (LIVE) return liveSubmit(r, text, keepOpen);
     r.made = today(); r.timing = timingFor(r.type, r.date); r.status = "確認中";
-    S.reqs.push(r); save();
+    S.reqs.push(r); save(); kotLog("COPY", "勤革時の申請画面", r.type + "の文面をコピー（申請は API で作れない）");
     copyText(text).catch(function () {});
     if (keepOpen) keepOpen(); else closeSheet();
     renderAll();
@@ -585,6 +588,7 @@
   function decide(id, ok) {
     var r = null; S.reqs.forEach(function (x) { if (x.id === id) r = x; }); if (!r || r.status !== "申請中") return;
     r.status = ok ? "承認" : "却下"; if (ok) applyApproved(r);
+    kotLog("PUT", "/requests/{requestKey}", r.who + "の" + r.type + "を" + (ok ? "承認" : "却下"));
   }
   $("pending").addEventListener("click", function (e) {
     var y = e.target.closest("[data-ok]"), n = e.target.closest("[data-ng]"); if (!y && !n) return;
@@ -600,6 +604,7 @@
   function openMenu() {
     if (LIVE) return openLiveMenu();
     openSheet('<h3>メニュー</h3>' +
+      '<div class="mrow"><button class="btn" type="button" id="kotBtn">勤革時（KING OF TIME）との連携</button></div>' +
       '<div class="mrow"><span class="grp">デモの時計（打刻の時刻を動かす）</span><div class="timebar" id="timebar">' + PRESETS.map(function (p, i) { return '<button type="button" data-preset="' + i + '" class="' + (p[0] === clockOverride ? "on" : "") + '">' + p[1] + "</button>"; }).join("") + "</div></div>" +
       '<div class="mrow"><span class="grp">「出していない申請」として知らせる目安（予定との差）</span><div class="seg" id="thSeg">' + [1, 10, 15, 30].map(function (x) { return '<button type="button" data-th="' + x + '" class="' + ((S.th || 10) === x ? "on" : "") + '">' + x + "分</button>"; }).join("") + "</div></div>" +
       '<div class="mrow"><span class="grp">ほかの端末で使う</span>' + shareHTML() + "</div>" +
@@ -607,12 +612,14 @@
       (CFG.relayUrl ? '<div class="mrow"><button class="btn primary" type="button" id="toLive">勤革時につないで使う（ログイン）</button></div>' : "") +
       '<p class="note">デモです。打刻・申請・承認はこの端末の中だけで動き、勤革時（KING OF TIME）には送りません。' + (CFG.relayUrl ? "" : "勤革時との接続は準備中です。") + "</p>");
     if ($("toLive")) $("toLive").onclick = function () { setMode("live"); };
+    $("kotBtn").onclick = openKot;
     $("timebar").onclick = function (e) { var b = e.target.closest("[data-preset]"); if (!b) return; clockOverride = PRESETS[+b.getAttribute("data-preset")][0]; Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); renderAll(); toast("時刻を " + (clockOverride == null ? "いま" : hm(clockOverride)) + " にしました"); };
     $("thSeg").onclick = function (e) { var b = e.target.closest("[data-th]"); if (!b) return; S.th = +b.getAttribute("data-th"); save(); Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); renderAll(); };
     bindShare();
     $("resetBtn").onclick = function () { S = seed(); save(); clockOverride = null; viewPeriod = null; showAllReq = false; closeSheet(); renderAll(); showTab(role === "mgr" ? "ok" : "punch"); toast("デモを最初に戻しました"); };
   }
   $("menuBtn").addEventListener("click", openMenu);
+  $("kotPill").addEventListener("click", openKot);
 
 
   // ===== ほかの端末で使う（スマホは QR、PC はインストール／ショートカット／リンク） =====
@@ -667,6 +674,54 @@
     };
     $("copyUrl").onclick = function () { copyText(APP_URL).then(function () { toast("リンクをコピーしました"); }, function () { $("urlBox").select(); toast("リンクを選びました。コピーしてください"); }); };
     if ($("shareUrl")) $("shareUrl").onclick = function () { navigator.share({ title: "キンカくん", url: APP_URL }).catch(function () {}); };
+  }
+
+  // ===== 勤革時（KING OF TIME）との連携 =====
+  var KLOG = "kinka-kotlog";
+  function kotLog(m, path, note, ok) {
+    try { var l = JSON.parse(localStorage.getItem(KLOG) || "[]"); l.unshift({ t: Date.now(), m: m, p: path, n: note || "", ok: ok !== false, live: LIVE }); localStorage.setItem(KLOG, JSON.stringify(l.slice(0, 30))); } catch (e) {}
+  }
+  function kotPath(m, p) {
+    if (/^\/api\/punch/.test(p)) return "/daily-workings/timerecord/{employeeKey}";
+    if (/^\/api\/days/.test(p)) return "/daily-workings ・ /daily-schedules";
+    if (/^\/api\/requests\//.test(p)) return "/requests/{requestKey}";
+    if (/^\/api\/requests/.test(p)) return "/requests/{種類}/{年月}";
+    if (/^\/api\/me/.test(p)) return "/employees";
+    return p;
+  }
+  var KOT_SPEC = [
+    ["打刻（出勤・退勤）", "勤革時に登録", "POST", "/daily-workings/timerecord/{employeeKey}", "a"],
+    ["予定・勤怠の表示", "勤革時から取得", "GET", "/daily-schedules ・ /daily-workings", "a"],
+    ["申請の状況", "勤革時から取得", "GET", "/requests/{種類}/{年月}", "a"],
+    ["承認・却下（上長）", "勤革時に記録", "PUT", "/requests/{requestKey}", "a"],
+    ["申請の提出", "勤革時の画面で", "—", "API に申請を作る機能がないため、文面をコピーして貼る", "p"]
+  ];
+  function kotPill() {
+    return LIVE ? '<i class="dot on"></i>勤革時と連携中' : '<i class="dot off"></i>勤革時：デモ（未接続）';
+  }
+  function openKot() {
+    var log = []; try { log = JSON.parse(localStorage.getItem(KLOG) || "[]"); } catch (e) {}
+    var url = CFG.relayUrl || "";
+    openSheet('<h3>勤革時（KING OF TIME）との連携</h3>' +
+      '<div class="kst ' + (LIVE ? "on" : "") + '">' + kotPill() + "<small>" + (LIVE ? "打刻と承認は勤革時に直接記録されます" : url ? "中継サーバーは設定済み。ログインすると連携します" : "中継サーバーのURLを入れると連携できます") + "</small></div>" +
+      '<div class="kflow"><span>キンカくん</span><em>›</em><span>中継サーバー<small>固定IP・鍵を保管</small></span><em>›</em><span>勤革時<small>WebAPI</small></span></div>' +
+      '<div class="grp">何がどう連携するか</div><ul class="kspec">' + KOT_SPEC.map(function (r) { return '<li><div><b>' + r[0] + '</b><span class="st ' + r[4] + '"><i></i>' + r[1] + '</span></div><code><em class="m ' + r[2].replace("—", "x") + '">' + r[2] + "</em>" + esc(r[3]) + "</code></li>"; }).join("") + "</ul>" +
+      '<div class="grp">連携ログ（直近）' + (LIVE ? "" : "・デモでは送る予定の内容を表示") + '</div><ul class="klog">' + (log.length ? log.slice(0, 8).map(function (x) { var d = new Date(x.t); return '<li class="' + (x.ok ? "" : "ng") + '"><time>' + (d.getMonth() + 1) + "/" + d.getDate() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + '</time><em class="m ' + x.m + '">' + x.m + "</em><span>" + esc(x.n) + "<small>" + esc(x.p) + (x.live ? "" : "（デモ・未送信）") + "</small></span></li>"; }).join("") : '<li class="empty">まだありません。打刻や承認をすると記録されます</li>') + "</ul>" +
+      '<div class="grp">接続設定（管理者）</div><div class="urlrow"><input class="tin" id="relayIn" type="url" inputmode="url" placeholder="https://kinka-kot-relay-…run.app" value="' + esc(url) + '"><button class="btn sm" type="button" id="relayTest">接続テスト</button></div><p class="d" id="relayMsg" style="margin-top:6px;"></p>' +
+      '<div class="mrow">' + (LIVE ? '<button class="btn" type="button" id="kotDemo">デモに切り替える</button>' : '<button class="btn primary" type="button" id="kotLive">保存して勤革時につなぐ（ログイン）</button>') + "</div>" +
+      '<p class="note">勤革時のアクセストークンは中継サーバーだけが持ち、このアプリには入りません。手順は docs/SETUP-KOT.md。</p>');
+    var val = function () { return $("relayIn").value.trim().replace(/\/$/, ""); };
+    $("relayTest").onclick = function () {
+      var u = val(), m = $("relayMsg"); if (!/^https:\/\//.test(u)) { m.textContent = "https:// で始まるURLを入れてください"; return; }
+      m.textContent = "確認中…";
+      fetch(u + "/healthz").then(function (r) { return r.json(); }).then(function (j) { m.textContent = j && j.ok ? "つながりました（中継サーバーの時刻 " + String(j.now).slice(11, 16) + (j.busy ? "・いまは勤革時の混雑時間帯" : "") + "）" : "応答はありましたが、中継サーバーではないようです"; }, function () { m.textContent = "つながりませんでした。URLと、中継サーバーが動いているかを確認してください"; });
+    };
+    if ($("kotLive")) $("kotLive").onclick = function () {
+      var u = val(); if (!/^https:\/\//.test(u)) { $("relayMsg").textContent = "https:// で始まるURLを入れてください"; return; }
+      try { localStorage.setItem("kinka-relay", u); } catch (e) {}
+      setMode("live");
+    };
+    if ($("kotDemo")) $("kotDemo").onclick = function () { setMode("demo"); };
   }
 
   // ===== 本番（勤革時）モード =====
@@ -751,6 +806,7 @@
       return fetch(CFG.relayUrl.replace(/\/$/, "") + path, { method: method, headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json", "X-Kinka-Binding": S.binding || "" }, body: body ? JSON.stringify(body) : undefined });
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (j) {
+        kotLog(method, kotPath(method, path), res.ok ? "OK" : (j.message || "エラー " + res.status), res.ok);
         if (!res.ok) { var e = new Error(j.message || "エラー（" + res.status + "）"); e.code = j.error || "http_" + res.status; e.until = j.until; throw e; }
         return j;
       });
@@ -924,6 +980,7 @@
   function openLiveMenu() {
     var at = S.at ? new Date(S.at) : null;
     openSheet('<h3>メニュー</h3>' +
+      '<div class="mrow"><button class="btn" type="button" id="kotBtn">勤革時（KING OF TIME）との連携</button></div>' +
       '<div class="mrow"><span class="grp">ログイン中</span><p class="acct"><b>' + esc(EMP.name) + "</b>" + (S.me && S.me.admin ? '<span class="st a">上長</span>' : "") + '<br><span class="d">' + esc(S.email) + "</span></p></div>" +
       '<div class="mrow"><span class="grp">勤革時との同期</span><p class="d" style="margin:0 0 8px;">' + (at ? "最終 " + (at.getMonth() + 1) + "/" + at.getDate() + " " + at.getHours() + ":" + pad(at.getMinutes()) : "まだ同期していません") + (S.stale ? "（混雑時間帯のため " + S.stale + " に更新）" : "") + '</p><button class="btn" type="button" id="syncBtn">いま更新する</button></div>' +
       '<div class="mrow"><span class="grp">「出していない申請」として知らせる目安（予定との差）</span><div class="seg" id="thSeg">' + [1, 10, 15, 30].map(function (x) { return '<button type="button" data-th="' + x + '" class="' + ((S.th || 10) === x ? "on" : "") + '">' + x + "分</button>"; }).join("") + "</div></div>" +
@@ -933,6 +990,7 @@
     $("thSeg").onclick = function (e) { var b = e.target.closest("[data-th]"); if (!b) return; S.th = +b.getAttribute("data-th"); save(); Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); renderAll(); };
     $("syncBtn").onclick = function () { var b = this; b.disabled = true; b.textContent = "更新中…"; liveSync(true).then(function () { b.disabled = false; b.textContent = "いま更新する"; toast(S.stale ? "混雑時間帯のため、" + S.stale + " 以降に最新になります" : "勤革時と同期しました"); }); };
     $("toDemo").onclick = function () { setMode("demo"); };
+    $("kotBtn").onclick = openKot;
     $("logoutBtn").onclick = function () { liveLogout(); toast("ログアウトしました"); };
     bindShare();
   }
