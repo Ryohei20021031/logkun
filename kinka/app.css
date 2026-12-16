@@ -386,3 +386,30 @@ select.tin{background-image:linear-gradient(45deg,transparent 50%,#737373 50%),l
 .kpill{align-self:auto;}
 @media (max-height:620px){ .kpw{margin-top:4px;} }
 @media (max-width:899px){ .clock{margin-top:8px;} .tl{margin-top:10px;} }
+
+/* 申請をかんたんに */
+.stories{justify-content:space-between;gap:2px;}
+.story{min-width:0;flex:1;padding:2px 0;}
+.story i{width:54px;height:54px;}
+.story i svg{width:23px;height:23px;}
+.story b{font-size:12px;white-space:nowrap;}
+.story small{font-size:10px;white-space:nowrap;}
+.kmap{margin:2px 0 6px;text-align:center;font-size:12px;color:var(--sub);}
+.kmap b{color:var(--ink);font-weight:600;}
+.grp small{font-weight:500;color:var(--mute);margin-left:6px;}
+.qcard{border:var(--hair);border-radius:14px;padding:4px 14px;margin:10px 0 14px;}
+.qcard div{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:var(--hair);font-size:14px;}
+.qcard div:last-child{border-bottom:0;}
+.qcard span{color:var(--sub);flex:none;}
+.qcard b{text-align:right;font-weight:600;}
+.qedit{display:block;margin:10px auto 0;}
+.bulkbtn{margin-left:auto;min-height:30px;font-size:12.5px;padding:0 12px;background:var(--ink);color:#fff;}
+.blist{list-style:none;margin:12px 0 14px;padding:0;border:var(--hair);border-radius:12px;}
+.blist li{padding:10px 12px;border-bottom:var(--hair);font-size:13px;}
+.blist li:last-child{border-bottom:0;}
+.blist b{display:block;font-size:13.5px;}
+.blist small{display:block;color:var(--sub);font-size:12px;}
+@media (min-width:900px){ .story i{width:64px;height:64px;} .story b{font-size:13px;} }
+.grp{display:block;}
+#alertCard h2{min-height:28px;margin-bottom:6px;}
+.bulkbtn{min-height:28px;}

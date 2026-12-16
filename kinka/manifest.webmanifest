@@ -1,18 +1,68 @@
 {
   "name": "キンカくん｜勤怠をワンタップで",
   "short_name": "キンカくん",
-  "description": "打刻・申請・承認をスマホでかんたんに（デモ）",
+  "description": "申請をタップだけで。勤怠アプリ（デモ）",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f6f6f3",
-  "theme_color": "#f6f6f3",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "lang": "ja",
   "icons": [
-    { "src": "../icons/kinka-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "../icons/kinka-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "../icons/kinka-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "../icons/kinka-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../icons/kinka-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../icons/kinka-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "休みたい（有休・半休）",
+      "short_name": "休みたい",
+      "url": "./?go=leave",
+      "icons": [
+        {
+          "src": "../icons/kinka-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "残業を申請",
+      "short_name": "残業",
+      "url": "./?go=ot",
+      "icons": [
+        {
+          "src": "../icons/kinka-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "打刻を直す",
+      "short_name": "打刻の直し",
+      "url": "./?go=fix",
+      "icons": [
+        {
+          "src": "../icons/kinka-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }
