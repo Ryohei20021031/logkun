@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>キンカくん｜勤怠をワンタップで</title>
-<meta name="theme-color" content="#f6f6f3">
+<meta name="theme-color" content="#eef1f4">
 <meta name="color-scheme" content="light">
 <meta name="format-detection" content="telephone=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26,30 +26,46 @@
 <main class="app">
   <!-- 打刻 -->
   <section class="tab on" id="tab-punch">
-    <div class="card">
-      <div class="who"><div class="pic" id="kPic"></div><p class="say" id="kSay"></p></div>
-      <div class="clock" id="clock">--:--</div>
-      <div class="today">
-        <div><span>予定</span><b id="tSched">-</b></div>
-        <div><span>出勤</span><b id="tIn">-</b></div>
-        <div><span>退勤</span><b id="tOut">-</b></div>
+    <div class="pcol">
+      <div class="hero">
+        <div class="hrow">
+          <div class="htxt">
+            <p class="hstat" id="hStat"></p>
+            <div class="clock" id="clock">--:--</div>
+          </div>
+          <div class="pic" id="kPic"></div>
+        </div>
+        <div class="tl" id="tl"></div>
+        <div class="today">
+          <div><span>予定</span><b id="tSched">-</b></div>
+          <div><span>出勤</span><b id="tIn">-</b></div>
+          <div><span>退勤</span><b id="tOut">-</b></div>
+        </div>
+        <p class="say" id="kSay"></p>
       </div>
       <button class="punch" type="button" id="punchBtn">出勤する</button>
     </div>
-    <div class="card" id="alertCard">
-      <h2>申請が必要かも</h2>
-      <div id="alerts"></div>
+    <div class="pcol">
+      <div class="card" id="alertCard">
+        <h2>出していない申請<span class="cnt hide" id="alertCnt"></span></h2>
+        <div id="alerts"></div>
+      </div>
+      <div class="card week" id="weekCard">
+        <h2>今週の打刻</h2>
+        <div id="week"></div>
+      </div>
     </div>
   </section>
 
   <!-- 申請 -->
   <section class="tab" id="tab-req">
-    <div class="tiles">
-      <button type="button" class="tile" data-open="shift"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><b>シフト申請</b><span>カレンダーで日を選ぶ</span></button>
-      <button type="button" class="tile" data-open="ot"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><b>時間外勤務</b><span>残業・早出</span></button>
-      <button type="button" class="tile" data-open="fix"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h4l10-10-4-4L5 15v4zM13 7l4 4"/></svg><b>打刻申請</b><span>打ち忘れ・間違い</span></button>
+    <div class="card newreq">
+      <h2>新しく申請する</h2>
+      <button type="button" class="rrow" data-open="shift"><i class="ic g"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></i><span><b>シフト申請</b><small>出勤日・勤務パターン・休暇をカレンダーで</small></span><em>›</em></button>
+      <button type="button" class="rrow" data-open="ot"><i class="ic o"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></i><span><b>時間外勤務申請</b><small>残業・早出（予定より前に出すと事前）</small></span><em>›</em></button>
+      <button type="button" class="rrow" data-open="fix"><i class="ic b"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h4l10-10-4-4L5 15v4zM13 7l4 4"/></svg></i><span><b>打刻申請</b><small>打ち忘れ・押し間違いの修正</small></span><em>›</em></button>
+      <p class="hint">予定日より前に出すと「事前」。キンカくんが育ちます。</p>
     </div>
-    <p class="hint">予定より前に出すと「事前」。キンカくんが育ちます。</p>
     <div class="card">
       <h2>これまでの申請</h2>
       <ul class="rlist" id="myReq"></ul>
@@ -60,32 +76,28 @@
   <section class="tab" id="tab-sum">
     <div class="card">
       <div class="period"><button type="button" id="pPrev" aria-label="前の期間">‹</button><b id="pLabel"></b><button type="button" id="pNext" aria-label="次の期間">›</button></div>
-      <div class="nums" id="pSum"></div>
-      <span class="lbl">時間外（上限目安 45h）</span>
-      <div class="gauge"><i id="otA"></i><i class="c" id="otC"></i></div>
-      <div class="gl"><span id="otVal"></span></div>
-      <span class="lbl">休暇の残り</span>
-      <div class="nums" id="bal"></div>
-      <button class="btn" type="button" id="tcBtn" style="margin-top:12px;">日別のタイムカードを見る</button>
+      <div class="kpi" id="pSum"></div>
+      <div class="otbox">
+        <div class="othead"><span>時間外勤務</span><b id="otVal"></b></div>
+        <div class="gauge"><i id="otA"></i><i class="c" id="otC"></i></div>
+        <div class="gscale"><span>0</span><span>15h</span><span>30h</span><span>45h（上限の目安）</span></div>
+      </div>
+      <h3 class="sh">休暇の残り</h3>
+      <div class="bal" id="bal"></div>
+      <button class="btn" type="button" id="tcBtn" style="margin-top:14px;">日別のタイムカードを見る</button>
     </div>
     <div class="card grow">
-      <div class="who"><div class="pic" id="gPic"></div><div class="gtxt"><b id="gName"></b><span id="gNext"></span></div></div>
-      <div class="bar"><i id="gBar"></i></div>
-      <div class="pp">
-        <div><span>事前</span><b id="gPre">0</b></div>
-        <div><span>事後</span><b id="gPost">0</b></div>
-        <div><span>成長ポイント</span><b id="gPt">0</b></div>
-      </div>
-      <p class="hint" style="margin:8px 0 0;">事前の申請 +2・事後の申請 −1。事前が多いほどキンカくんが育ちます。</p>
+      <div class="who"><div class="pic" id="gPic"></div><div class="gtxt"><span class="gsm">キンカくんの成長</span><b id="gName"></b><span id="gNext"></span></div></div>
+      <ol class="steps" id="gSteps"></ol>
+      <p class="pline">事前の申請 <b id="gPre">0</b>件（＋2）・事後の申請 <b id="gPost">0</b>件（−1）＝ <b id="gPt">0</b>pt</p>
     </div>
   </section>
 
   <!-- 承認（上長） -->
   <section class="tab" id="tab-ok">
     <div class="card">
-      <h2>承認待ち</h2>
-      <ul class="rlist" id="pending"></ul>
-      <button class="btn primary" type="button" id="bulkOk" style="margin-top:10px;">まとめて承認</button>
+      <div class="okhead"><h2>承認待ち<span class="cnt" id="okCnt"></span></h2><button class="btn primary sm" type="button" id="bulkOk">すべて承認</button></div>
+      <ul class="alist" id="pending"></ul>
     </div>
   </section>
 </main>

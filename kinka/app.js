@@ -137,11 +137,11 @@
     Object.keys(S.days).sort().reverse().forEach(function (ds) {
       if (ds >= t) return;
       var d = S.days[ds], p = dp(d);
-      if (d.in != null && d.out == null && !hasReq(ds, "打刻申請") && !(p && p.kind === "leave")) out.push({ kind: "fix", ds: ds, text: jp(ds) + " 退勤の打刻がありません", sub: "打刻申請が必要です" });
+      if (d.in != null && d.out == null && !hasReq(ds, "打刻申請") && !(p && p.kind === "leave")) out.push({ kind: "fix", ds: ds, text: "退勤の打刻がありません", sub: jp(ds) + "の勤務" });
       if (!p || p.kind !== "shift" || p.s == null) return;
       var c = calc(ds);
-      if (c.after >= th && !hasReq(ds, "時間外勤務申請", "予定後時間外勤務")) out.push({ kind: "ot", sub2: "予定後時間外勤務", ds: ds, text: jp(ds) + " 予定より " + dur(c.after) + " 遅く退勤", sub: "時間外勤務の申請が出ていません" });
-      if (c.before >= Math.max(30, th) && !hasReq(ds, "時間外勤務申請", "予定前時間外勤務")) out.push({ kind: "ot", sub2: "予定前時間外勤務", ds: ds, text: jp(ds) + " 予定より " + dur(c.before) + " 早く出勤", sub: "早出が業務なら申請が必要です" });
+      if (c.after >= th && !hasReq(ds, "時間外勤務申請", "予定後時間外勤務")) out.push({ kind: "ot", sub2: "予定後時間外勤務", ds: ds, text: "予定より " + dur(c.after) + " 遅く退勤", sub: jp(ds) + "・申請がまだです" });
+      if (c.before >= Math.max(30, th) && !hasReq(ds, "時間外勤務申請", "予定前時間外勤務")) out.push({ kind: "ot", sub2: "予定前時間外勤務", ds: ds, text: "予定より " + dur(c.before) + " 早く出勤", sub: jp(ds) + "・業務での早出なら申請が必要です" });
     });
     return out;
   }
@@ -216,11 +216,11 @@
   }
   function greet() {
     var t = today(), d = day(t), al = alertsList(), p = dp(d), m = nowMin();
-    if (al.length) return say("申請が必要かも、が " + al.length + " 件。いまのうちに出そう。");
+    if (al.length) return say("出していない申請が " + al.length + " 件。今日のうちに出そう。");
     if (!d.pat && d.in == null) return say(LIVE && !synced ? "勤革時から読み込み中…" : "今日はお休み。ゆっくりしてね。");
-    if (d.in == null) return say("今日は " + schedLabel(d) + "。出勤ボタンを押してね。");
-    if (d.out == null && p && p.kind === "shift" && p.s != null && m >= workWindow(p, d.half).e - 45 && !hasReq(t, "時間外勤務申請", "予定後時間外勤務")) return say("残業しそうなら、退勤の前に申請すると「事前」になるよ。");
-    if (d.out == null) return say("帰るときは退勤ボタンね。");
+    if (d.in == null) return say("今日の予定は " + schedLabel(d) + "。着いたら出勤ボタンを押してね。");
+    if (d.out == null && p && p.kind === "shift" && p.s != null && m >= workWindow(p, d.half).e - 45 && !hasReq(t, "時間外勤務申請", "予定後時間外勤務")) return say("残業になりそうなら、退勤の前に申請すると「事前」になるよ。");
+    if (d.out == null) return say("帰るときは退勤ボタンを押してね。");
     say("今日はおつかれさま。");
   }
   function checkEvolve() {
@@ -239,61 +239,102 @@
   // ===== 描画 =====
   var viewPeriod = null, showAllReq = false, tab = "punch", role = "emp";
   function renderPunch() {
-    var d = now(), t = today(), dd = day(t);
+    var d = now(), t = today(), dd = day(t), m = nowMin(), p = dp(dd);
     $("clock").innerHTML = pad(d.getHours()) + ":" + pad(d.getMinutes()) + "<small>" + (d.getMonth() + 1) + "月" + d.getDate() + "日（" + WD[d.getDay()] + "）" + (clockOverride != null ? "・デモの時刻" : "") + (LIVE ? syncLabel() : "") + "</small>";
+    var st = dd.in == null ? (dd.pat || LIVE ? ["pre", "勤務前"] : ["off", "休日"]) : dd.out == null ? ["on", "勤務中"] : ["done", "退勤済み"];
+    $("hStat").innerHTML = '<i class="dot ' + st[0] + '"></i>' + st[1] + (st[0] === "on" ? '<span>' + dur(Math.max(0, m - dd.in)) + " 経過</span>" : "");
+    $("tl").innerHTML = timeline(dd, m);
     $("tSched").textContent = (schedLabel(dd) || "休日").replace("（基本9-18）", "");
-    $("tIn").textContent = dd.in != null ? hm(dd.in) : "-";
-    $("tOut").textContent = dd.out != null ? hm(dd.out) : "-";
-    var b = $("punchBtn");
-    if (dd.in == null) { b.className = "punch"; b.innerHTML = "出勤する"; b.disabled = !dd.pat && !LIVE; }
-    else if (dd.out == null) { b.className = "punch out"; b.innerHTML = "退勤する"; b.disabled = false; }
-    else if (LIVE) { b.className = "punch out"; b.innerHTML = "退勤する<small>" + hm(dd.in) + "〜" + hm(dd.out) + "（もう一度押すと退勤を打ち直し）</small>"; b.disabled = false; }
-    else { b.className = "punch done"; b.innerHTML = "おつかれさまでした<small>" + hm(dd.in) + "〜" + hm(dd.out) + "</small>"; b.disabled = true; }
+    $("tIn").textContent = dd.in != null ? hm(dd.in) : "–";
+    $("tOut").textContent = dd.out != null ? hm(dd.out) : "–";
+    var b = $("punchBtn"), w = p && p.kind === "shift" && p.s != null ? workWindow(p, dd.half) : null;
+    if (dd.in == null) { b.className = "punch"; b.innerHTML = "出勤する" + (w ? "<small>予定 " + hm(w.s) + "〜</small>" : ""); b.disabled = !dd.pat && !LIVE; }
+    else if (dd.out == null) { b.className = "punch out"; b.innerHTML = "退勤する" + (w ? "<small>予定 〜" + hm(w.e) + "</small>" : ""); b.disabled = false; }
+    else if (LIVE) { b.className = "punch out"; b.innerHTML = "退勤を打ち直す<small>" + hm(dd.in) + "〜" + hm(dd.out) + "</small>"; b.disabled = false; }
+    else { b.className = "punch done"; b.innerHTML = "本日の勤務は終了<small>" + hm(dd.in) + "〜" + hm(dd.out) + "</small>"; b.disabled = true; }
     var al = alertsList();
-    $("alerts").innerHTML = al.length ? al.slice(0, 3).map(function (a, i) { return '<div class="alert' + (a.kind === "fix" ? " red" : "") + '"><div><b>' + esc(a.text) + "</b>" + esc(a.sub) + '</div><button type="button" class="go" data-alert="' + i + '">申請する</button></div>'; }).join("")
-      : '<p class="okline">出ていない申請はありません。</p>';
+    $("alerts").innerHTML = al.length ? al.slice(0, 3).map(function (a, i) {
+      var fix = a.kind === "fix";
+      return '<div class="alert' + (fix ? " red" : "") + '"><i class="ic ' + (fix ? "b" : "o") + '">' + (fix ? '<svg viewBox="0 0 24 24"><path d="M5 19h4l10-10-4-4L5 15v4z"/></svg>' : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>') + '</i><div><b>' + esc(a.text) + "</b>" + esc(a.sub) + '</div><button type="button" class="go" data-alert="' + i + '">' + (fix ? "打刻申請へ" : "時間外申請へ") + "</button></div>";
+    }).join("") : '<p class="okline"><i class="dot done"></i>出していない申請はありません</p>';
+    $("alertCnt").textContent = al.length; $("alertCnt").classList.toggle("hide", !al.length);
     $("alertBadge").textContent = al.length; $("alertBadge").classList.toggle("hide", !al.length);
+    renderWeek();
     greet();
   }
-  function stLabel(s) { var c = s === "承認" ? "a" : s === "却下" ? "r" : s === "確認中" ? "q" : "p"; return '<span class="st ' + c + '">' + esc(s) + "</span>"; }
+  // 今日の予定と実績を1本の帯で見せる
+  function timeline(dd, m) {
+    var p = dp(dd), w = p && p.kind === "shift" && p.s != null ? workWindow(p, dd.half) : null, pts = [m];
+    if (w) pts.push(w.s, w.e);
+    if (dd.in != null) pts.push(dd.in);
+    if (dd.out != null) pts.push(dd.out);
+    var a = Math.max(0, Math.floor((Math.min.apply(null, pts) - 60) / 60) * 60), b = Math.ceil((Math.max.apply(null, pts) + 60) / 60) * 60;
+    if (b - a < 600) b = a + 600;
+    var pos = function (x) { return ((x - a) / (b - a) * 100).toFixed(2) + "%"; }, wid = function (x, y) { return (Math.max(0, y - x) / (b - a) * 100).toFixed(2) + "%"; };
+    var h = '<div class="tlbar">';
+    if (w) h += '<i class="tl-s" style="left:' + pos(w.s) + ";width:" + wid(w.s, w.e) + '"></i>';
+    if (dd.in != null) { var e = dd.out != null ? dd.out : Math.max(m, dd.in); h += '<i class="tl-w' + (dd.out == null ? " live" : "") + '" style="left:' + pos(dd.in) + ";width:" + wid(dd.in, e) + '"></i>'; }
+    if (w && dd.out != null && dd.out > w.e) h += '<i class="tl-x" style="left:' + pos(w.e) + ";width:" + wid(w.e, dd.out) + '"></i>';
+    if (dd.out == null) h += '<i class="tl-now" style="left:' + pos(Math.min(m, b)) + '"></i>';
+    h += '</div><div class="tlax">';
+    var step = b - a > 720 ? 240 : 180;
+    for (var x = Math.ceil(a / step) * step; x <= b; x += step) h += '<span style="left:' + pos(x) + '">' + (x / 60 % 24) + "時</span>";
+    return h + '</div><div class="tlleg"><span><i class="lg-s"></i>予定</span><span><i class="lg-w"></i>勤務</span><span><i class="lg-x"></i>予定外の残業</span><span><i class="lg-n"></i>いま</span></div>';
+  }
+  function renderWeek() {
+    var t = today(), td = toDate(t), mon = addDays(td, -((td.getDay() + 6) % 7)), al = alertsList().map(function (a) { return a.ds; }), h = '<table class="wk"><tr><th></th><th>予定</th><th>出勤</th><th>退勤</th><th>労働</th></tr>';
+    for (var i = 0; i < 7; i++) {
+      var ds = dstr(addDays(mon, i)), dd = S.days[ds] || (ds <= t ? null : blankDay(ds)), c = dd ? calc(ds) : null, wd = addDays(mon, i).getDay();
+      var lbl = dd && dd.pat ? (schedLabel(dd) || "").replace("（基本9-18）", "") : "休日";
+      h += '<tr class="' + (ds === t ? "tdy " : "") + (wd === 0 ? "sun " : wd === 6 ? "sat " : "") + (al.indexOf(ds) >= 0 ? "bad" : "") + '"><td class="dt">' + jp(ds) + "</td><td>" + esc(lbl) + "</td><td>" + (dd && dd.in != null ? hm(dd.in) : "") + "</td><td>" + (dd && dd.out != null ? hm(dd.out) : (dd && dd.in != null && ds < t ? '<b class="warn">なし</b>' : "")) + "</td><td>" + (c && c.total ? h2(c.total) + "h" : "") + "</td></tr>";
+    }
+    $("week").innerHTML = h + "</table>";
+  }
+  function stLabel(s) { var c = s === "承認" ? "a" : s === "却下" ? "r" : s === "確認中" ? "q" : "p"; return '<span class="st ' + c + '"><i></i>' + esc(s) + "</span>"; }
   function reqDetail(r) {
     if (r.type === "時間外勤務申請") return (r.sub === "予定前時間外勤務" ? "早出 " : "残業 ") + hm(r.from) + "〜" + hm(r.to);
     if (r.type === "打刻申請") return r.rows.map(function (x) { return x.kind + " " + hm(x.t); }).join("、");
     if (r.type === "シフト申請") return r.items.map(function (it) { return it.half ? it.pat.replace("（基本9-18）", "") + "＋" + it.half : it.pat; }).join("、");
     return "";
   }
+  function dateBox(ds) { var d = toDate(ds), w = d.getDay(); return '<span class="dbox' + (w === 0 ? " sun" : w === 6 ? " sat" : "") + '"><b>' + (d.getMonth() + 1) + "/" + d.getDate() + "</b>" + WD[w] + "</span>"; }
   function renderReq() {
     var mine = S.reqs.filter(function (r) { return r.who === EMP.name; }).sort(function (a, b) { return (b.made || "") + b.date > (a.made || "") + a.date ? 1 : -1; });
-    var list = showAllReq ? mine : mine.slice(0, 5);
+    var lim = innerWidth >= 900 ? 8 : innerHeight < 700 ? 3 : 4, list = showAllReq ? mine : mine.slice(0, lim);
     $("myReq").innerHTML = (list.length ? list.map(function (r) {
-      return '<li><div class="row"><span class="ttl">' + esc(r.type.replace("勤務申請", "")) + "</span>" + (r.timing ? '<span class="tm ' + (r.timing === "事前" ? "pre" : "post") + '">' + r.timing + "</span>" : "") + stLabel(r.status) + '</div><div class="sub">' + jp(r.date) + "　" + esc(reqDetail(r)) + "</div></li>";
-    }).join("") : '<li class="sub">申請はまだありません。</li>') + (mine.length > 5 ? '<li style="padding:0;border:0;"><button type="button" class="more" id="moreReq">' + (showAllReq ? "閉じる" : "すべて見る（" + mine.length + "件）") + "</button></li>" : "");
+      return "<li>" + dateBox(r.date) + '<div class="rbody"><div class="row"><span class="ttl">' + esc(r.type) + "</span>" + (r.timing ? '<span class="tm ' + (r.timing === "事前" ? "pre" : "post") + '">' + r.timing + "</span>" : "") + '</div><div class="sub">' + esc(reqDetail(r)) + "</div></div>" + stLabel(r.status) + "</li>";
+    }).join("") : '<li class="sub">申請はまだありません。</li>') + (mine.length > lim ? '<li class="morerow"><button type="button" class="more" id="moreReq">' + (showAllReq ? "閉じる" : "すべて見る（" + mine.length + "件）") + "</button></li>" : "");
   }
+  // 締め期間に入って3日以内は、締めたばかりの前の期間を先に見せる
+  function defaultPeriod() { var c = periodOf(today()); return Math.round((toDate(today()) - toDate(c.s)) / 86400000) < 3 ? periodOf(dstr(addDays(toDate(c.s), -1))) : c; }
   function renderSum() {
-    var p = viewPeriod || periodOf(today()), t = periodTotals(p);
-    $("pLabel").textContent = periodLabel(p) + "（締め期間）";
-    $("pSum").innerHTML = [["労働合計", h2(t.total), "h"], ["残業", h2(t.ot), "h"], ["出勤", t.days, "日"], ["未申請", h2(t.cand), "h", t.cand > 0]].map(function (x) { return '<div class="' + (x[3] ? "warnv" : "") + '"><span>' + x[0] + "</span><b>" + x[1] + "<small>" + x[2] + "</small></b></div>"; }).join("");
+    var p = viewPeriod || defaultPeriod(), t = periodTotals(p), cur = periodOf(today());
+    $("pLabel").innerHTML = periodLabel(p) + "<small>" + (p.s === cur.s ? "今の締め期間" : p.s < cur.s ? "締め済み" : "これから") + "</small>";
+    $("pSum").innerHTML = [["労働時間", h2(t.total), "h", 1], ["残業", h2(t.ot), "h", 1], ["出勤", t.days, "日"], ["未申請の残業", h2(t.cand), "h", 0, t.cand > 0]].map(function (x) { return '<div class="' + (x[3] ? "big" : "") + (x[4] ? " warnv" : "") + '"><span>' + x[0] + "</span><b>" + x[1] + "<small>" + x[2] + "</small></b></div>"; }).join("");
     var lim = 45 * 60, a = Math.min(100, t.ot / lim * 100);
     $("otA").style.width = a + "%"; $("otC").style.width = Math.min(100 - a, t.cand / lim * 100) + "%";
-    $("otVal").textContent = "承認済 " + dur(t.ot) + (t.cand ? "　＋未申請 " + dur(t.cand) + "（しま模様）" : "");
-    $("bal").innerHTML = [["有休", S.bal["有休"], "日"], ["振休", S.bal["振休"], "日"], ["シーズン", S.bal["シーズン休暇"], "日"], ["看護", LIVE ? null : "0", "h"]].map(function (x) { return "<div><span>" + x[0] + "</span><b>" + (x[1] == null ? "—" : x[1] + "<small>" + x[2] + "</small>") + "</b></div>"; }).join("");
+    $("otVal").innerHTML = dur(t.ot) + (t.cand ? '<small>＋未申請 ' + dur(t.cand) + "</small>" : "");
+    $("bal").innerHTML = [["有休", S.bal["有休"], "日"], ["振休", S.bal["振休"], "日"], ["シーズン休暇", S.bal["シーズン休暇"], "日"], ["看護休暇", LIVE ? null : "0", "時間"]].map(function (x) { return "<div><span>" + x[0] + "</span><b>" + (x[1] == null ? "—" : x[1] + "<small>" + x[2] + "</small>") + "</b></div>"; }).join("");
     var g = points(), s = curStage(), nx = STAGES[s + 1];
     $("gPic").innerHTML = kinkaSVG(moodNow(), s);
     $("gName").textContent = STAGES[s].name;
     $("gNext").textContent = nx ? "次の「" + nx.name + "」まで あと " + Math.max(0, nx.min - g.pts) + " ポイント" : "いちばん上まで育ちました";
-    $("gBar").style.width = (nx ? Math.max(0, Math.min(100, (g.pts - STAGES[s].min) / (nx.min - STAGES[s].min) * 100)) : 100) + "%";
+    $("gSteps").innerHTML = STAGES.map(function (x, i) { return '<li class="' + (i < s ? "done" : i === s ? "now" : "") + '"><i></i><span>' + esc(x.name) + "</span><small>" + x.min + "pt</small></li>"; }).join("");
     $("gPre").textContent = g.pre; $("gPost").textContent = g.post; $("gPt").textContent = g.pts;
   }
   function renderOk() {
     var pend = (LIVE ? S.appr || [] : S.reqs).filter(function (r) { return r.status === "申請中"; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     var waitIds = (S.queue || []).map(function (q) { return q.id; });
     $("pending").innerHTML = pend.length ? pend.map(function (r) {
-      var w = waitIds.indexOf(r.id) >= 0;
-      return '<li><div class="row"><span class="ttl">' + esc(r.who) + "　" + esc(r.type) + "</span>" + (w ? '<span class="st q">送信待ち</span>' : "") + '</div><div class="sub">' + jp(r.date) + "　" + esc(reqDetail(r)) + "　" + esc(r.msg || "") + "</div>" +
-        (w ? '<p class="d" style="margin:6px 0 0;">勤革時の混雑時間帯が明けたら送ります</p>' : '<div class="ap"><button type="button" class="y" data-ok="' + esc(r.id) + '">承認</button><button type="button" class="n" data-ng="' + esc(r.id) + '">却下</button></div>') + "</li>";
-    }).join("") : '<li class="sub">承認待ちはありません。</li>';
+      var w = waitIds.indexOf(r.id) >= 0, nm = String(r.who || "");
+      return '<li><span class="av">' + esc(nm.replace(/^メンバー/, "").slice(0, 1)) + '</span><div class="abody"><div class="row"><b>' + esc(nm) + '</b><span class="atype">' + esc(r.type) + "</span>" + (w ? '<span class="st q"><i></i>送信待ち</span>' : "") + '</div><div class="sub"><b>' + jp(r.date) + "</b>　" + esc(reqDetail(r)) + "</div>" + (r.msg ? '<div class="msg">' + esc(r.msg) + "</div>" : "") +
+        (w ? '<p class="d" style="margin:6px 0 0;">勤革時の混雑時間帯が明けたら送ります</p>' : "") + "</div>" +
+        (w ? "" : '<div class="ap"><button type="button" class="y" data-ok="' + esc(r.id) + '">承認</button><button type="button" class="n" data-ng="' + esc(r.id) + '">却下</button></div>') + "</li>";
+    }).join("") : '<li class="empty">承認待ちはありません</li>';
     pend = pend.filter(function (r) { return waitIds.indexOf(r.id) < 0; });
     $("bulkOk").disabled = !pend.length;
+    $("bulkOk").textContent = pend.length > 1 ? "すべて承認（" + pend.length + "件）" : "すべて承認";
+    $("okCnt").textContent = pend.length ? pend.length + "件" : "";
     $("okBadge").textContent = pend.length; $("okBadge").classList.toggle("hide", !pend.length || role !== "mgr");
   }
   function renderAll() { day(today()); renderPunch(); renderReq(); renderSum(); renderOk(); }
@@ -313,8 +354,8 @@
     $("navOk").classList.toggle("hide", role !== "mgr");
     renderOk(); showTab(role === "mgr" ? "ok" : "punch");
   });
-  $("pPrev").addEventListener("click", function () { var p = viewPeriod || periodOf(today()); viewPeriod = periodOf(dstr(addDays(toDate(p.s), -1))); renderSum(); });
-  $("pNext").addEventListener("click", function () { var p = viewPeriod || periodOf(today()); viewPeriod = nextPeriod(p); renderSum(); });
+  $("pPrev").addEventListener("click", function () { var p = viewPeriod || defaultPeriod(); viewPeriod = periodOf(dstr(addDays(toDate(p.s), -1))); renderSum(); });
+  $("pNext").addEventListener("click", function () { var p = viewPeriod || defaultPeriod(); viewPeriod = nextPeriod(p); renderSum(); });
   $("myReq").addEventListener("click", function (e) { if (e.target.closest("#moreReq")) { showAllReq = !showAllReq; renderReq(); } });
 
   // ===== 打刻 =====
@@ -559,7 +600,7 @@
     if (LIVE) return openLiveMenu();
     openSheet('<h3>メニュー</h3>' +
       '<div class="mrow"><span class="grp">デモの時計（打刻の時刻を動かす）</span><div class="timebar" id="timebar">' + PRESETS.map(function (p, i) { return '<button type="button" data-preset="' + i + '" class="' + (p[0] === clockOverride ? "on" : "") + '">' + p[1] + "</button>"; }).join("") + "</div></div>" +
-      '<div class="mrow"><span class="grp">「申請が必要かも」と知らせる目安（予定との差）</span><div class="seg" id="thSeg">' + [1, 10, 15, 30].map(function (x) { return '<button type="button" data-th="' + x + '" class="' + ((S.th || 10) === x ? "on" : "") + '">' + x + "分</button>"; }).join("") + "</div></div>" +
+      '<div class="mrow"><span class="grp">「出していない申請」として知らせる目安（予定との差）</span><div class="seg" id="thSeg">' + [1, 10, 15, 30].map(function (x) { return '<button type="button" data-th="' + x + '" class="' + ((S.th || 10) === x ? "on" : "") + '">' + x + "分</button>"; }).join("") + "</div></div>" +
       '<div class="mrow"><span class="grp">ほかの端末で使う</span>' + shareHTML() + "</div>" +
       '<div class="mrow"><button class="btn danger" type="button" id="resetBtn">デモを最初に戻す</button></div>' +
       (CFG.relayUrl ? '<div class="mrow"><button class="btn primary" type="button" id="toLive">勤革時につないで使う（ログイン）</button></div>' : "") +
@@ -884,7 +925,7 @@
     openSheet('<h3>メニュー</h3>' +
       '<div class="mrow"><span class="grp">ログイン中</span><p class="acct"><b>' + esc(EMP.name) + "</b>" + (S.me && S.me.admin ? '<span class="st a">上長</span>' : "") + '<br><span class="d">' + esc(S.email) + "</span></p></div>" +
       '<div class="mrow"><span class="grp">勤革時との同期</span><p class="d" style="margin:0 0 8px;">' + (at ? "最終 " + (at.getMonth() + 1) + "/" + at.getDate() + " " + at.getHours() + ":" + pad(at.getMinutes()) : "まだ同期していません") + (S.stale ? "（混雑時間帯のため " + S.stale + " に更新）" : "") + '</p><button class="btn" type="button" id="syncBtn">いま更新する</button></div>' +
-      '<div class="mrow"><span class="grp">「申請が必要かも」と知らせる目安（予定との差）</span><div class="seg" id="thSeg">' + [1, 10, 15, 30].map(function (x) { return '<button type="button" data-th="' + x + '" class="' + ((S.th || 10) === x ? "on" : "") + '">' + x + "分</button>"; }).join("") + "</div></div>" +
+      '<div class="mrow"><span class="grp">「出していない申請」として知らせる目安（予定との差）</span><div class="seg" id="thSeg">' + [1, 10, 15, 30].map(function (x) { return '<button type="button" data-th="' + x + '" class="' + ((S.th || 10) === x ? "on" : "") + '">' + x + "分</button>"; }).join("") + "</div></div>" +
       '<div class="mrow"><span class="grp">ほかの端末で使う</span>' + shareHTML() + "</div>" +
       '<div class="mrow"><button class="btn" type="button" id="toDemo">デモに切り替える</button><button class="btn danger" type="button" id="logoutBtn" style="margin-top:8px;">ログアウト</button></div>' +
       '<p class="note">打刻と承認は勤革時に直接記録されます。申請は内容をコピーして勤革時の画面で出します（勤革時の API では申請を作れないため）。8:30〜10:00・17:30〜18:30 は勤革時の混雑時間帯で、打刻以外は時間帯が明けてから反映されます。</p>');
