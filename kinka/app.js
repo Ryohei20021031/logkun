@@ -255,9 +255,10 @@
     var al = alertsList();
     $("alerts").innerHTML = al.length ? al.slice(0, 3).map(function (a, i) {
       var fix = a.kind === "fix";
-      return '<div class="alert' + (fix ? " red" : "") + '"><i class="ic ' + (fix ? "b" : "o") + '">' + (fix ? '<svg viewBox="0 0 24 24"><path d="M5 19h4l10-10-4-4L5 15v4z"/></svg>' : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>') + '</i><div><b>' + esc(a.text) + "</b>" + esc(a.sub) + '</div><button type="button" class="go" data-alert="' + i + '">' + (fix ? "打刻申請へ" : "時間外申請へ") + "</button></div>";
+      return '<div class="alert' + (fix ? " red" : "") + '"><i class="ic ' + (fix ? "b" : "o") + '">' + (fix ? '<svg viewBox="0 0 24 24"><path d="M5 19h4l10-10-4-4L5 15v4z"/></svg>' : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>') + '</i><div><b>' + esc(a.text) + "</b>" + "<small>" + esc(a.sub) + '</small></div><button type="button" class="go" data-alert="' + i + '">' + (fix ? "打刻申請" : "時間外申請") + "</button></div>";
     }).join("") : '<p class="okline"><i class="dot done"></i>出していない申請はありません</p>';
     $("alertCnt").textContent = al.length; $("alertCnt").classList.toggle("hide", !al.length);
+    $("kRing").classList.toggle("on", !!al.length || dd.in == null);
     $("alertBadge").textContent = al.length; $("alertBadge").classList.toggle("hide", !al.length);
     renderWeek();
     greet();
@@ -310,7 +311,7 @@
   function renderSum() {
     var p = viewPeriod || defaultPeriod(), t = periodTotals(p), cur = periodOf(today());
     $("pLabel").innerHTML = periodLabel(p) + "<small>" + (p.s === cur.s ? "今の締め期間" : p.s < cur.s ? "締め済み" : "これから") + "</small>";
-    $("pSum").innerHTML = [["労働時間", h2(t.total), "h", 1], ["残業", h2(t.ot), "h", 1], ["出勤", t.days, "日"], ["未申請の残業", h2(t.cand), "h", 0, t.cand > 0]].map(function (x) { return '<div class="' + (x[3] ? "big" : "") + (x[4] ? " warnv" : "") + '"><span>' + x[0] + "</span><b>" + x[1] + "<small>" + x[2] + "</small></b></div>"; }).join("");
+    $("pSum").innerHTML = [["労働時間", h2(t.total), "h"], ["残業", h2(t.ot), "h"], ["出勤", t.days, "日"]].map(function (x) { return "<div><b>" + x[1] + "<small>" + x[2] + "</small></b><span>" + x[0] + "</span></div>"; }).join("");
     var lim = 45 * 60, a = Math.min(100, t.ot / lim * 100);
     $("otA").style.width = a + "%"; $("otC").style.width = Math.min(100 - a, t.cand / lim * 100) + "%";
     $("otVal").innerHTML = dur(t.ot) + (t.cand ? '<small>＋未申請 ' + dur(t.cand) + "</small>" : "");
@@ -948,5 +949,5 @@
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) { try { navigator.serviceWorker.register("sw.js"); } catch (e) {} }
 
   if (LIVE) liveBoot(); else { load(); renderAll(); }
-  window.KinkaDemo = { points: points, stage: curStage, alerts: alertsList };
+  window.KinkaDemo = { svg: kinkaSVG, points: points, stage: curStage, alerts: alertsList };
 })();
