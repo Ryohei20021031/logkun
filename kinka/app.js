@@ -112,11 +112,11 @@
   function save() { try { localStorage.setItem(LIVE ? LKEY : KEY, JSON.stringify(S)); } catch (e) {} }
 
   // ===== 計算 =====
+  // 半休は休憩なしで4時間：午前休は終わりから4時間前に出勤、午後休は始まりから4時間で退勤
   function workWindow(p, half) {
-    var s = p.s, e = p.e, need = 240, t, n;
-    function inBreak(x) { return x >= 780 && x < 840; }
-    if (half === "午前半休") { t = s; n = 0; while (n < need && t < e) { if (!inBreak(t)) n++; t++; } if (inBreak(t)) t = 840; s = t; }
-    if (half === "午後半休") { t = e; n = 0; while (n < need && t > s) { if (!inBreak(t - 1)) n++; t--; } if (inBreak(t - 1)) t = 780; e = t; }
+    var s = p.s, e = p.e;
+    if (half === "午前半休") s = Math.max(s, e - 240);
+    if (half === "午後半休") e = Math.min(e, s + 240);
     return { s: s, e: e };
   }
   function schedLabel(d) { if (!d || !d.pat) return ""; return d.pat + (d.half ? "＋" + d.half : ""); }
@@ -127,7 +127,7 @@
     var d = S.days[ds] || {}, p = dp(d), r = { shotei: 0, ot: 0, brk: 0, total: 0, late: 0, early: 0, after: 0, before: 0 };
     if (!p || p.kind !== "shift" || p.s == null || d.in == null || d.out == null) return kotNums(d, r);
     var ww = workWindow(p, d.half), s = ww.s, e = ww.e, a = Math.max(d.in, s), b = Math.min(d.out, e), span = Math.max(0, b - a);
-    var brk = Math.max(0, Math.min(b, 840) - Math.max(a, 780)); if (brk === 0 && span > 360) brk = 60;
+    var brk = d.half ? 0 : Math.max(0, Math.min(b, 840) - Math.max(a, 780)); if (!d.half && brk === 0 && span > 360) brk = 60;
     r.brk = brk; r.shotei = Math.min(d.half ? 240 : 480, Math.max(0, span - brk));
     r.late = Math.max(0, d.in - s); r.early = Math.max(0, e - d.out); r.after = Math.max(0, d.out - e); r.before = Math.max(0, s - d.in);
     r.ot = approvedOT(ds); r.total = r.shotei + r.ot; return kotNums(d, r);

@@ -1,5 +1,5 @@
 /* キンカくん（デモ）Service Worker：オフラインでも開けるようにする */
-var VERSION = "kinka-v2.6.0";
+var VERSION = "kinka-v2.6.1";
 var ASSETS = ["./", "./index.html", "./app.css", "./config.js", "./app.js", "../js/vendor/firebase-app-compat.js", "../js/vendor/firebase-auth-compat.js", "./manifest.webmanifest", "../icons/kinka-180.png", "../icons/kinka-192.png", "../icons/kinka-512.png", "./qr.png"];
 self.addEventListener("install", function (e) { e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(ASSETS); }).then(function () { return self.skipWaiting(); })); });
 self.addEventListener("activate", function (e) {
