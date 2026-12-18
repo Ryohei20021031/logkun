@@ -520,6 +520,8 @@
       else { if (x.d.in != null && x.d.in < x.w.s) o.push({ v: x.d.in, l: hm(x.d.in) + "<small>出勤どおり</small>" }); [30, 60].forEach(function (m) { o.push({ v: x.w.s - m, l: hm(x.w.s - m) + "<small>-" + dur(m) + "</small>" }); }); }
       return o;
     }
+    // 残業・早出の長さを表示
+    function showDur() { var r = range(); $("otDur").textContent = r ? (st.sub === "予定後時間外勤務" ? "残業 " : "早出 ") + hm(r[0]) + "〜" + hm(r[1]) + "（" + dur(r[1] - r[0]) + "）" : ""; if ($("qSum") && r) $("qT").textContent = $("otDur").textContent; }
     function range() { var x = info(); if (!x || st.end === "") return null; return st.sub === "予定後時間外勤務" ? [x.w.e, +st.end] : [+st.end, x.w.s]; }
     function draw() {
       var o = opts(); if (st.end === "" && o.length) st.end = String(o[0].v);
@@ -527,20 +529,35 @@
       $("otFixed").textContent = !x ? "この日は勤務の予定がありません" : (st.sub === "予定後時間外勤務" ? "開始 " + hm(x.w.e) + "（退勤予定）" : "終了 " + hm(x.w.s) + "（出勤予定）") + "　予定 " + schedLabel(x.d).replace("（基本9-18）", "");
       $("otEnd").innerHTML = chipsHTML("end", o, st.end);
       var g = $("otEnd").querySelector("[data-group]");
-      if (g) g.addEventListener("click", function (e) { var b = e.target.closest("[data-v]"); if (!b) return; st.end = b.getAttribute("data-v"); Array.prototype.forEach.call(g.children, function (c) { c.classList.toggle("on", c === b); }); });
+      if (g) g.addEventListener("click", function (e) { var b = e.target.closest("[data-v]"); if (!b) return; st.end = b.getAttribute("data-v"); $("otIn").value = ""; Array.prototype.forEach.call(g.children, function (c) { c.classList.toggle("on", c === b); }); showDur(); });
+      if ($("otIn").value === "" && st.end !== "" && !o.some(function (y) { return String(y.v) === st.end; })) $("otIn").value = hhmmColon(+st.end);
+      showDur();
+      $("otLbl").textContent = st.sub === "予定前時間外勤務" ? "始まりの時刻（早出）" : "終わりの時刻（残業）";
       $("tmWrap").innerHTML = timingNote("時間外勤務申請", st.date);
       if ($("qSum")) { var r = range(); $("qD").textContent = jp(st.date); $("qT").textContent = r ? (st.sub === "予定後時間外勤務" ? "残業 " : "早出 ") + hm(r[0]) + "〜" + hm(r[1]) : "—"; $("qM").textContent = st.msg; }
     }
-    st.onChange = function (name) { if (name === "date" || name === "sub") st.end = ""; if (name === "msg" && $("msgIn")) $("msgIn").value = ""; draw(); };
+    st.onChange = function (name) { if (name === "date" || name === "sub") { st.end = ""; $("otIn").value = ""; } if (name === "msg" && $("msgIn")) $("msgIn").value = ""; draw(); };
     var dl = days.slice(0, 6).map(function (d) { return { v: d, l: d === t ? "今日" : jp(d) }; });
     openSheet('<h3>' + (st.sub === "予定前時間外勤務" ? "早く来る・来た" : "残業する・した") + "</h3>" + kotMap("時間外勤務申請") +
       (quick ? quickView([["日付", "", "qD"], ["時間", "", "qT"], ["理由", "", "qM"]]) : "") +
       '<div id="qForm"' + (quick ? ' class="hide"' : "") + '><span class="grp">日付</span>' + chipsHTML("date", dl, st.date) +
       '<span class="grp">種別</span>' + chipsHTML("sub", [{ v: "予定後時間外勤務", l: "残業（予定のあと）" }, { v: "予定前時間外勤務", l: "早出（予定のまえ）" }], st.sub) +
-      '<div class="fixed" id="otFixed" style="margin-top:10px;"></div><span class="grp">終わり／始まりの時刻</span><div id="otEnd"></div>' +
+      '<div class="fixed" id="otFixed" style="margin-top:10px;"></div><span class="grp" id="otLbl"></span><div id="otEnd"></div>' +
+      '<label class="tpick"><span>時刻を自分で選ぶ</span><input type="time" id="otIn" step="300"></label><p class="otdur" id="otDur"></p>' +
       msgBlock("時間外勤務申請", OT_MSGS, st) +
       '<button class="btn warm" type="button" id="otGo" style="margin-top:12px;">申請する</button></div><div id="tmWrap"></div>');
     bindChips($("sheetBody"), st); bindMsgIn(st); draw();
+    $("otIn").addEventListener("change", function () {
+      var v = this.value, x = info(); if (!v || !x) return;
+      var m = +v.slice(0, 2) * 60 + +v.slice(3, 5);
+      if (st.sub === "予定後時間外勤務") {
+        if (m <= x.w.e && m + 1440 - x.w.e <= 720) m += 1440; // 日をまたぐ残業
+        if (m <= x.w.e || m - x.w.e > 720) { toast("予定の終わり（" + hm(x.w.e) + "）より後の時刻を選んでください"); this.value = ""; return; }
+      } else if (m >= x.w.s || x.w.s - m > 360) { toast("予定の始まり（" + hm(x.w.s) + "）より前の時刻を選んでください"); this.value = ""; return; }
+      st.end = String(m);
+      Array.prototype.forEach.call(document.querySelectorAll("#otEnd [data-v]"), function (c) { c.classList.toggle("on", c.getAttribute("data-v") === st.end); });
+      showDur();
+    });
     if (quick) { $("qGo").onclick = function () { $("otGo").onclick(); }; $("qEdit").onclick = function () { $("qSum").classList.add("hide"); $("qForm").classList.remove("hide"); }; }
     $("otGo").onclick = function () {
       var r = range(); if (!r) { toast("日付と時刻を選んでください"); return; }
@@ -574,12 +591,12 @@
       (quick ? quickView([["日付", "", "qD"], ["打刻", "", "qT"], ["理由", "", "qM"]]) : "") +
       '<div id="qForm"' + (quick ? ' class="hide"' : "") + '><span class="grp">日付</span>' + chipsHTML("date", dl, st.date) + '<p class="d" id="fxDay" style="margin:6px 0 0;"></p>' +
       '<span class="grp">種類</span>' + chipsHTML("kind", ["出勤", "退勤"].map(function (x) { return { v: x, l: x }; }), st.kind) +
-      '<span class="grp">時刻</span><div id="fxT"></div><input class="tin sm" id="fxIn" inputmode="numeric" maxlength="4" placeholder="hhmm" style="margin-top:8px;">' +
+      '<span class="grp">時刻</span><div id="fxT"></div><label class="tpick"><span>時刻を自分で選ぶ</span><input type="time" id="fxIn" step="60"></label>' +
       msgBlock("打刻申請", FIX_MSGS, st) +
       '<button class="btn warm" type="button" id="fxGo" style="margin-top:12px;">申請する</button></div>' + timingNote("打刻申請", st.date));
     bindChips($("sheetBody"), st); bindMsgIn(st); draw();
     if (quick) { $("qGo").onclick = function () { $("fxGo").onclick(); }; $("qEdit").onclick = function () { $("qSum").classList.add("hide"); $("qForm").classList.remove("hide"); }; }
-    $("fxIn").addEventListener("input", function () { var v = this.value.replace(/\D/g, ""); if (v.length === 4 && +v.slice(2) < 60 && +v.slice(0, 2) < 24) { st.t = String(+v.slice(0, 2) * 60 + +v.slice(2)); Array.prototype.forEach.call(document.querySelectorAll("#fxT [data-v]"), function (c) { c.classList.remove("on"); }); } });
+    $("fxIn").addEventListener("change", function () { var v = this.value; if (!v) return; st.t = String(+v.slice(0, 2) * 60 + +v.slice(3, 5)); Array.prototype.forEach.call(document.querySelectorAll("#fxT [data-v]"), function (c) { c.classList.toggle("on", c.getAttribute("data-v") === st.t); }); if ($("qSum")) $("qT").textContent = st.kind + " " + hm(+st.t); });
     $("fxGo").onclick = function () {
       if (st.t === "") { toast("時刻を選んでください"); return; }
       rememberMsg("打刻申請", st.msg, FIX_MSGS);
@@ -588,6 +605,7 @@
     };
   }
   // ===== 出していない申請をまとめて出す =====
+  function hhmmColon(m) { m = ((m % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ":" + pad(m % 60); }
   function otText(date, sub, from, to, msg) { return "【時間外勤務申請】" + date.replace(/-/g, "/") + "\n時間外勤務：" + sub + "\n開始時刻：" + hhmm(from) + "\n終了時刻：" + hhmm(to) + "\n申請メッセージ：" + msg; }
   function fixText(date, kind, t, msg) { return "【打刻申請】" + date.replace(/-/g, "/") + "\n打刻種別：" + kind + "\n打刻時刻：" + hhmm(t) + "\n打刻所属：" + DIV + "\n申請メッセージ：" + msg; }
   function alertDraft(a) {
