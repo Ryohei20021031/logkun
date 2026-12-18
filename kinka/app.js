@@ -473,15 +473,21 @@
     }
     function panel() {
       if (!st.sel) return '<p class="d center" style="margin:10px 0 0;">' + (leave ? "休みたい日をタップしてください" : "変えたい日をタップしてください") + "</p>";
-      var cur = S.days[st.sel] || blankDay(st.sel), cp = dp(cur), f = favs(), h = "";
+      var cur = S.days[st.sel] || blankDay(st.sel), f = favs(), h = "";
+      var base = st.pick || cur.pat, hb = base === "有休" ? cur.pat : base, bp = pat(hb) || dp(cur), canHalf = !!(bp && bp.kind === "shift" && bp.s != null);
+      if (!canHalf) st.half = "";
+      if (f.indexOf(base) < 0 && pat(base) && pat(base).kind === "shift") f = [base].concat(f).slice(0, 6);
       h += '<div class="cpanel"><div class="cphead"><b>' + jp(st.sel) + "</b><span>いま：" + esc(schedLabel(cur) || "なし") + "</span></div>";
-      h += '<div class="grp">勤務パターン</div><div class="chips">' + f.map(function (id) { return '<button type="button" class="chip' + (st.pick === id && !st.half ? " on" : "") + '" data-pk="' + esc(id) + '">' + esc(shortPat(id)) + "<small>" + patTime(pat(id)) + "</small></button>"; }).join("") + "</div>";
-      h += '<div class="grp">休み</div><div class="chips"><button type="button" class="chip leave' + (st.pick === "有休" && !st.half ? " on" : "") + '" data-pk="有休">有休<small>' + (S.bal["有休"] != null ? "残 " + S.bal["有休"] + "日" : "勤革時で確認") + "</small></button>" +
-        (cp && cp.kind === "shift" && cp.s != null ? '<button type="button" class="chip leave' + (st.half === "午前半休" ? " on" : "") + '" data-hf="午前半休">午前半休<small>0.5日</small></button><button type="button" class="chip leave' + (st.half === "午後半休" ? " on" : "") + '" data-hf="午後半休">午後半休<small>0.5日</small></button>' : "") + "</div>";
-      h += '<select class="tin" id="calOther" style="margin-top:10px;"><option value="">ほかのパターン・休暇…</option>' + PATTERNS.filter(function (x) { return f.indexOf(x.id) < 0 && x.id !== "有休"; }).map(function (x) { return '<option value="' + esc(x.id) + '"' + (st.pick === x.id && !st.half ? " selected" : "") + ">" + esc(x.name) + (x.kind === "shift" ? "（" + patTime(x) + "）" : "") + "</option>"; }).join("") + "</select>";
-      var ok = st.half || (st.pick && st.pick !== cur.pat), to = st.half ? shortPat(cur.pat) + "＋" + st.half : st.pick;
+      h += '<div class="grp">勤務パターン</div><div class="chips">' + f.map(function (id) { return '<button type="button" class="chip' + (base === id ? " on" : "") + '" data-pk="' + esc(id) + '">' + esc(shortPat(id)) + "<small>" + patTime(pat(id)) + "</small></button>"; }).join("") + "</div>";
+      h += '<select class="tin" id="calOther" style="margin-top:10px;"><option value="">ほかのパターン・休暇…</option>' + PATTERNS.filter(function (x) { return f.indexOf(x.id) < 0 && x.id !== "有休"; }).map(function (x) { return '<option value="' + esc(x.id) + '"' + (st.pick === x.id ? " selected" : "") + ">" + esc(x.name) + (x.kind === "shift" ? "（" + patTime(x) + "）" : "") + "</option>"; }).join("") + "</select>";
+      h += '<div class="grp">休み<small>パターンと組み合わせて半日休めます</small></div><div class="chips">' +
+        '<button type="button" class="chip leave' + (st.pick === "有休" ? " on" : "") + '" data-pk="有休">1日休む（有休）<small>' + (S.bal["有休"] != null ? "残 " + S.bal["有休"] + "日" : "勤革時で確認") + "</small></button>" +
+        ["午前半休", "午後半休"].map(function (hf) { var w = canHalf ? workWindow(bp, hf) : null; return '<button type="button" class="chip leave' + (st.half === hf ? " on" : "") + '" data-hf="' + hf + '"' + (canHalf ? "" : " disabled") + ">" + (hf === "午前半休" ? "午前休" : "午後休") + "<small>" + (w ? "勤務 " + hm(w.s) + "〜" + hm(w.e) : "パターンを選ぶと") + "</small></button>"; }).join("") + "</div>";
+      var to = st.pick === "有休" ? "有休" : shortPat(base) + (st.half ? "＋" + (st.half === "午前半休" ? "午前休" : "午後休") : "");
+      var ok = st.pick === "有休" || st.half || (st.pick && st.pick !== cur.pat);
+      if (ok && canHalf && st.pick !== "有休") { var ww = workWindow(bp, st.half); h += '<p class="calres">' + esc(to) + "　勤務 " + hm(ww.s) + "〜" + hm(ww.e) + "</p>"; }
       h += timingNote("シフト申請", st.sel);
-      h += '<button class="btn primary" type="button" id="calGo"' + (ok ? "" : " disabled") + ">" + (ok ? jp(st.sel) + " を「" + esc(to) + "」で申請" : "パターンを選んでください") + "</button></div>";
+      h += '<button class="btn primary" type="button" id="calGo"' + (ok ? "" : " disabled") + ">" + (ok ? jp(st.sel) + " を「" + esc(to) + "」で申請" : "パターンか休みを選んでください") + "</button></div>";
       return h;
     }
     function draw() { $("calTitle").textContent = st.y + "年" + (st.m + 1) + "月"; $("cal").innerHTML = cal(); $("calPanel").innerHTML = panel(); }
@@ -490,20 +496,20 @@
     root.addEventListener("click", function (e) {
       var d = e.target.closest("[data-cd]"), k = e.target.closest("[data-pk]"), hf = e.target.closest("[data-hf]");
       if (d && !d.disabled) { st.sel = d.getAttribute("data-cd"); st.pick = leave ? "有休" : ""; st.half = ""; draw(); setTimeout(function () { var pn = $("calPanel"); if (pn && pn.scrollIntoView) pn.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, 30); return; }
-      if (k) { st.pick = k.getAttribute("data-pk"); st.half = ""; draw(); return; }
-      if (hf) { st.half = hf.getAttribute("data-hf"); st.pick = ""; draw(); return; }
+      if (k) { st.pick = k.getAttribute("data-pk"); if (st.pick === "有休") st.half = ""; draw(); return; }
+      if (hf && !hf.disabled) { var v = hf.getAttribute("data-hf"); st.half = st.half === v ? "" : v; if (st.pick === "有休") st.pick = ""; draw(); return; }
       if (e.target.closest("#calGo")) submit();
     });
-    root.addEventListener("change", function (e) { if (e.target.id === "calOther" && e.target.value) { st.pick = e.target.value; st.half = ""; draw(); } });
+    root.addEventListener("change", function (e) { if (e.target.id === "calOther" && e.target.value) { st.pick = e.target.value; if (!pat(st.pick) || pat(st.pick).kind !== "shift") st.half = ""; draw(); } });
     $("calPrev").onclick = function () { st.m--; if (st.m < 0) { st.m = 11; st.y--; } draw(); };
     $("calNext").onclick = function () { st.m++; if (st.m > 11) { st.m = 0; st.y++; } draw(); };
     function submit() {
-      var ds = st.sel, cur = S.days[ds] || blankDay(ds), it = st.half ? { date: ds, pat: cur.pat, half: st.half, halfType: "有休" } : { date: ds, pat: st.pick };
+      var ds = st.sel, cur = S.days[ds] || blankDay(ds), it = st.half ? { date: ds, pat: st.pick || cur.pat, half: st.half, halfType: "有休" } : { date: ds, pat: st.pick };
       var need = it.half ? 0.5 : it.pat === "有休" ? 1 : 0, held = 0;
       S.reqs.forEach(function (r) { if (r.who === EMP.name && r.type === "シフト申請" && (r.status === "申請中" || r.status === "確認中")) r.items.forEach(function (x) { held += x.half ? 0.5 : x.pat === "有休" ? 1 : 0; }); });
       if (need && S.bal["有休"] != null && need + held > S.bal["有休"]) { toast("有休が足りません（残り " + S.bal["有休"] + "日、うち申請中 " + held + "日）"); return; }
       var x = pat(it.pat);
-      var text = "【スケジュール申請】" + ds.replace(/-/g, "/") + "\n" + (it.half ? "半休種別：" + it.half + "（有休）" : "パターン：" + it.pat + (x && x.kind === "shift" ? "（" + hhmm(x.s) + "-" + hhmm(x.e) + "）" : "")) + "\n申請メッセージ：" + MSG;
+      var text = "【スケジュール申請】" + ds.replace(/-/g, "/") + "\n" + ("パターン：" + it.pat + (x && x.kind === "shift" ? "（" + hhmm(x.s) + "-" + hhmm(x.e) + "）" : "") + (it.half ? "\n半休種別：" + it.half + "（有休）" : "")) + "\n申請メッセージ：" + MSG;
       submitReq({ id: uid(), type: "シフト申請", who: EMP.name, date: ds, items: [it], msg: MSG }, text, function () { st.sel = ""; st.pick = ""; st.half = ""; draw(); });
     }
     draw();
@@ -655,7 +661,7 @@
     if (r.type === "打刻申請") r.rows.forEach(function (x) { var d = day(r.date); if (x.kind === "退勤") d.out = x.t; if (x.kind === "出勤") d.in = x.t; });
     if (r.type === "シフト申請") r.items.forEach(function (it) {
       var d = day(it.date);
-      if (it.half) { d.half = it.half; S.bal["有休"] = Math.max(0, Math.round((S.bal["有休"] - 0.5) * 10) / 10); }
+      if (it.half) { d.pat = it.pat || d.pat; d.half = it.half; S.bal["有休"] = Math.max(0, Math.round((S.bal["有休"] - 0.5) * 10) / 10); }
       else { d.pat = it.pat; d.half = null; var p = pat(it.pat); if (p && p.bal && S.bal[p.bal] != null) S.bal[p.bal] = Math.max(0, Math.round((S.bal[p.bal] - 1) * 10) / 10); }
     });
   }
