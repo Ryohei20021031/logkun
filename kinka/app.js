@@ -517,13 +517,13 @@
     function draw() {
       var h = '<h3>休日出勤（事後の申請）</h3><p class="lapsewarn"><b>事後の申請です。</b>休日に打刻があり、申請が出ていません。勤務した時間を自分で入れて、事情をくわしく書いてください。次からは前の週の「1週間のシフト」で事前に出すと、この手間はなくなります。</p>' + kotMap("シフト申請");
       h += '<div class="lstep"><span class="no">1</span><div><b>対象の日</b><p>' + jp(ds) + '</p><p class="ref">出勤 ' + (dd.in != null ? hm(dd.in) : "なし") + "　退勤 " + (dd.out != null ? hm(dd.out) : "なし") + "</p></div></div>";
-      h += '<div class="lstep"><span class="no">2</span><div><b>勤務の開始と終了<em>必須</em></b><div class="trow"><input type="time" class="tin" id="hS" step="60"' + (st.s != null ? ' value="' + hhmmColon(st.s) + '"' : "") + '><span>〜</span><input type="time" class="tin" id="hE" step="60"' + (st.e != null ? ' value="' + hhmmColon(st.e) + '"' : "") + "></div></div></div>";
+      h += '<div class="lstep"><span class="no">2</span><div><b>勤務の終了<em>必須</em></b><div class="trow"><span class="tfix">' + (dd.in != null ? hm(dd.in) : "—") + '</span><span>〜</span><input type="time" class="tin" id="hE" step="60"' + (st.e != null ? ' value="' + hhmmColon(st.e) + '"' : "") + '></div><p class="ref">開始は出勤の打刻（' + (dd.in != null ? hm(dd.in) : "なし") + "）です</p></div></div>";
       h += '<div class="lstep"><span class="no">3</span><div><b>理由<em>必須</em></b><div class="chips sm" id="lCat">' + LAPSE_HOL.map(function (c) { return '<button type="button" class="chip' + (st.cat === c ? " on" : "") + '" data-c="' + c + '">' + c + "</button>"; }).join("") + "</div></div></div>";
       h += '<div class="lstep"><span class="no">4</span><div><b>くわしい事情<em>必須・15文字以上</em></b><textarea class="tin" id="lTxt" rows="3" maxlength="200" placeholder="例：取引先のシステム障害の連絡があり、復旧の対応をしました">' + esc(st.txt) + '</textarea><p class="ref" id="lCnt"></p></div></div>';
       h += '<label class="lcheck"><input type="checkbox" id="lOk"' + (st.ok ? " checked" : "") + '> 内容に間違いがないことを確認しました</label><button class="btn warm" type="button" id="lGo" disabled>事後で申請する</button>';
       openSheet(h);
       $("lCat").onclick = function (e) { var b = e.target.closest("[data-c]"); if (!b) return; st.cat = b.getAttribute("data-c"); Array.prototype.forEach.call(this.children, function (c) { c.classList.toggle("on", c === b); }); valid(); };
-      ["hS", "hE", "lTxt"].forEach(function (id) { $(id).oninput = valid; $(id).onchange = valid; }); $("lOk").onchange = valid;
+      ["hE", "lTxt"].forEach(function (id) { $(id).oninput = valid; $(id).onchange = valid; }); $("lOk").onchange = valid;
       $("lGo").onclick = function () {
         valid(); if (this.disabled) return;
         var it = { date: ds, pat: "休日出勤", s: st.s, e: st.e }, msg = st.cat + "：" + st.txt;
@@ -533,7 +533,7 @@
     }
     function tv(id) { var v = $(id).value; return v ? +v.slice(0, 2) * 60 + +v.slice(3, 5) : null; }
     function valid() {
-      st.s = tv("hS"); st.e = tv("hE"); if (st.s != null && st.e != null && st.e <= st.s) st.e += 1440;
+      st.s = dd.in; st.e = tv("hE"); if (st.s != null && st.e != null && st.e <= st.s) st.e += 1440;
       st.txt = $("lTxt").value.trim(); st.ok = $("lOk").checked; var n = st.txt.length;
       $("lCnt").textContent = n + " / 15文字" + (n >= 15 ? "　OK" : ""); $("lCnt").classList.toggle("good", n >= 15);
       $("lGo").disabled = !(st.s != null && st.e != null && st.cat && n >= 15 && st.ok);
@@ -746,18 +746,19 @@
   var LAPSE_FIX = ["打刻を忘れた", "打刻を間違えた", "外出先・直行直帰", "端末やアプリの不具合", "その他"];
   var LAPSE_OT = ["業務が終わらなかった", "急な依頼・対応", "会議・打合せが延びた", "その他"];
   function openLapse(a) {
-    var fix = a.kind === "fix", ds = a.ds, st = { ds: ds, kind: a.fixKind || "退勤", t: null, cat: "", txt: "", ok: false };
+    var fix = a.kind === "fix", pre = a.sub2 === "予定前時間外勤務", ds = a.ds, st = { ds: ds, kind: a.fixKind || "退勤", t: null, cat: "", txt: "", ok: false };
     var days = []; for (var i = 1; days.length < 10 && i < 30; i++) { var x = dstr(addDays(toDate(shiftDay()), -i)); if (S.days[x] && S.days[x].pat) days.push(x); }
     function info() { var dd = day(st.ds), p = dp(dd), w = p && p.kind === "shift" && p.s != null ? workWindow(p, dd.half) : null; return { dd: dd, w: w }; }
     function draw() {
       var x = info(), ref = [];
       if (x.w) ref.push("予定 " + hm(x.w.s) + "〜" + hm(x.w.e));
       ref.push("出勤 " + (x.dd.in != null ? hm(x.dd.in) : "なし")); ref.push("退勤 " + (x.dd.out != null ? hm(x.dd.out) : "なし"));
-      var h = '<h3>' + (fix ? "打刻の修正" : "残業") + '（事後の申請）</h3><p class="lapsewarn"><b>事後の申請です。</b>上長が事情を確認できるよう、時刻を自分で入れて、理由をくわしく書いてください。次からは時間どおりの打刻・事前の申請で、この手間はなくなります。</p>' + kotMap(fix ? "打刻申請" : "時間外勤務申請");
+      var h = '<h3>' + (fix ? "打刻の修正" : pre ? "早出" : "残業") + '（事後の申請）</h3><p class="lapsewarn"><b>事後の申請です。</b>上長が事情を確認できるよう、時刻を自分で入れて、理由をくわしく書いてください。次からは時間どおりの打刻・事前の申請で、この手間はなくなります。</p>' + kotMap(fix ? "打刻申請" : "時間外勤務申請");
       h += '<div class="lstep"><span class="no">1</span><div><b>対象の日</b>' + (ds ? "<p>" + jp(st.ds) + "</p>" : '<select class="tin" id="lDay">' + days.map(function (d) { return '<option value="' + d + '"' + (d === st.ds ? " selected" : "") + ">" + jp(d) + "</option>"; }).join("") + "</select>") +
         '<p class="ref">' + ref.join("　") + "</p></div></div>";
       if (fix) h += '<div class="lstep"><span class="no">2</span><div><b>直す打刻</b><div class="seg sm"><button type="button" data-k="出勤" class="' + (st.kind === "出勤" ? "on" : "") + '">出勤</button><button type="button" data-k="退勤" class="' + (st.kind === "退勤" ? "on" : "") + '">退勤</button></div></div></div>';
-      h += '<div class="lstep"><span class="no">' + (fix ? 3 : 2) + "</span><div><b>" + (fix ? "正しい" + st.kind + "の時刻" : "残業が終わった時刻") + '<em>必須</em></b><input type="time" class="tin" id="lTime" step="60"' + (st.t != null ? ' value="' + hhmmColon(st.t) + '"' : "") + ">" + (!fix && x.w ? '<p class="ref">開始は予定の終わり（' + hm(x.w.e) + "）</p>" : "") + "</div></div>";
+      if (pre) h += '<div class="lstep"><span class="no">2</span><div><b>時間</b><p>' + (x.dd.in != null ? hm(x.dd.in) : "—") + "〜" + (x.w ? hm(x.w.s) : "—") + '</p><p class="ref">開始は出勤の打刻、終わりは予定の開始です（入力は不要）</p></div></div>';
+      else h += '<div class="lstep"><span class="no">' + (fix ? 3 : 2) + "</span><div><b>" + (fix ? "正しい" + st.kind + "の時刻" : "残業が終わった時刻") + '<em>必須</em></b><input type="time" class="tin" id="lTime" step="60"' + (st.t != null ? ' value="' + hhmmColon(st.t) + '"' : "") + ">" + (!fix && x.w ? '<p class="ref">開始は予定の終わり（' + hm(x.w.e) + "）</p>" : "") + "</div></div>";
       h += '<div class="lstep"><span class="no">' + (fix ? 4 : 3) + '</span><div><b>理由<em>必須</em></b><div class="chips sm" id="lCat">' + (fix ? LAPSE_FIX : LAPSE_OT).map(function (c) { return '<button type="button" class="chip' + (st.cat === c ? " on" : "") + '" data-c="' + c + '">' + c + "</button>"; }).join("") + "</div></div></div>";
       h += '<div class="lstep"><span class="no">' + (fix ? 5 : 4) + '</span><div><b>くわしい事情<em>必須・15文字以上</em></b><textarea class="tin" id="lTxt" rows="3" maxlength="200" placeholder="' + (fix ? "例：朝の会議に直行し、そのまま打刻を忘れていました" : "例：納品前の最終確認で、クライアントの修正依頼に対応しました") + '">' + esc(st.txt) + '</textarea><p class="ref" id="lCnt"></p></div></div>';
       h += '<label class="lcheck"><input type="checkbox" id="lOk"' + (st.ok ? " checked" : "") + '> 内容に間違いがないことを確認しました</label>';
@@ -765,13 +766,14 @@
       openSheet(h); bind(); valid();
     }
     function parseT() {
+      if (pre) { var y = info(); return y.dd.in; }
       var v = $("lTime").value; if (!v) return null; var m = +v.slice(0, 2) * 60 + +v.slice(3, 5), x = info();
       if (x.w) { if (x.w.e > 1440 && m < x.w.s - 360) m += 1440; if (!fix) { while (m <= x.w.e && m + 1440 - x.w.e <= 720) m += 1440; } }
       return m;
     }
     function valid() {
       st.t = parseT(); st.txt = $("lTxt").value.trim(); st.ok = $("lOk").checked;
-      var x = info(), n = st.txt.length, okT = st.t != null && (fix || (x.w && st.t > x.w.e));
+      var x = info(), n = st.txt.length, okT = pre ? (x.w && x.dd.in != null && x.dd.in < x.w.s) : st.t != null && (fix || (x.w && st.t > x.w.e));
       $("lCnt").textContent = n + " / 15文字" + (n >= 15 ? "　OK" : "");
       $("lCnt").classList.toggle("good", n >= 15);
       $("lGo").disabled = !(okT && st.cat && n >= 15 && st.ok);
@@ -780,11 +782,12 @@
       if ($("lDay")) $("lDay").onchange = function () { st.ds = this.value; st.t = null; draw(); };
       Array.prototype.forEach.call(document.querySelectorAll("[data-k]"), function (b) { b.onclick = function () { st.kind = b.getAttribute("data-k"); st.t = null; st.txt = $("lTxt").value; draw(); }; });
       $("lCat").onclick = function (e) { var b = e.target.closest("[data-c]"); if (!b) return; st.cat = b.getAttribute("data-c"); Array.prototype.forEach.call(this.children, function (c) { c.classList.toggle("on", c === b); }); valid(); };
-      $("lTime").oninput = valid; $("lTime").onchange = valid; $("lTxt").oninput = valid; $("lOk").onchange = valid;
+      if ($("lTime")) { $("lTime").oninput = valid; $("lTime").onchange = valid; } $("lTxt").oninput = valid; $("lOk").onchange = valid;
       $("lGo").onclick = function () {
         valid(); if (this.disabled) return;
         var x = info(), msg = st.cat + "：" + st.txt, r, text;
         if (fix) { r = { id: uid(), type: "打刻申請", who: EMP.name, date: st.ds, rows: [{ kind: st.kind, t: st.t }], msg: msg }; text = fixText(st.ds, st.kind, st.t, msg); }
+        else if (pre) { r = { id: uid(), type: "時間外勤務申請", who: EMP.name, date: st.ds, sub: "予定前時間外勤務", from: x.dd.in, to: x.w.s, msg: msg }; text = otText(st.ds, "予定前時間外勤務", x.dd.in, x.w.s, msg); }
         else { r = { id: uid(), type: "時間外勤務申請", who: EMP.name, date: st.ds, sub: "予定後時間外勤務", from: x.w.e, to: st.t, msg: msg }; text = otText(st.ds, "予定後時間外勤務", x.w.e, st.t, msg); }
         submitReq(r, text);
       };
@@ -882,7 +885,8 @@
   }
 
   // ===== シート共通 =====
-  function openSheet(html) { $("sheetBody").innerHTML = html; $("backdrop").classList.add("on"); $("sheet").classList.add("on"); $("sheet").scrollTop = 0; }
+  var APP_VER = "v3.4.0";
+  function openSheet(html) { if (html.indexOf("<h3>メニュー</h3>") === 0) html += '<p class="note center" id="appVer">キンカくん ' + APP_VER + "</p>"; $("sheetBody").innerHTML = html; $("backdrop").classList.add("on"); $("sheet").classList.add("on"); $("sheet").scrollTop = 0; }
   function closeSheet() { $("backdrop").classList.remove("on"); $("sheet").classList.remove("on"); }
   $("closeSheet").addEventListener("click", closeSheet); $("backdrop").addEventListener("click", closeSheet);
   $("modal").addEventListener("click", function (e) { if (e.target === this || e.target.closest("[data-close]")) this.classList.remove("on"); });

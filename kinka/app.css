@@ -812,3 +812,4 @@ body{background:#f6f3ec;}
 .otbig b small{display:block;font-size:13px;font-weight:700;color:var(--sub);margin-top:6px;}
 .otbig .stp{flex:0 0 auto;height:44px;padding:0 14px;border-radius:12px;border:var(--hair);background:#fff;font:inherit;font-weight:800;cursor:pointer;}
 .bignum small{line-height:1.3;}
+.tfix{flex:1;font-size:17px;font-weight:700;padding:10px 12px;border-radius:12px;background:var(--soft2);text-align:center;font-variant-numeric:tabular-nums;}
