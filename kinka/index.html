@@ -19,96 +19,50 @@
 <body>
 <header class="top">
   <h1><span class="wm">キンカくん</span></h1>
+  <button class="pchip" type="button" id="personaBtn" aria-label="デモの人を切り替え"></button>
   <div class="seg role" id="role"><button type="button" data-role="emp" class="on">社員</button><button type="button" data-role="mgr">上長</button></div>
+  <button class="menubtn" type="button" id="recBtn" aria-label="記録"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg></button>
   <button class="menubtn" type="button" id="menuBtn" aria-label="メニュー"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
 </header>
 
 <main class="app">
-  <!-- 打刻 -->
-  <section class="tab on" id="tab-punch">
-    <div class="pcol">
-      <div class="hero">
-        <div class="hrow">
-          <div class="ring" id="kRing"><div class="pic" id="kPic"></div></div>
-          <div class="htxt"><p class="hstat" id="hStat"></p><p class="say" id="kSay"></p></div>
-        </div>
-        <div class="clock" id="clock">--:--</div>
-        <div class="kpw"><button class="kpill" type="button" id="kotPill" aria-label="勤革時との連携"></button></div>
-        <div class="tl" id="tl"></div>
-        <div class="today">
-          <div><span>予定</span><b id="tSched">-</b></div>
-          <div><span>出勤</span><b id="tIn">-</b></div>
-          <div><span>退勤</span><b id="tOut">-</b></div>
-        </div>
-        <button class="punch" type="button" id="punchBtn">出勤する</button>
-      </div>
+  <section class="stage">
+    <div class="who">
+      <div class="ring" id="kRing"><div class="pic" id="kPic"></div></div>
+      <div class="htxt"><p class="hstat" id="hStat"></p><p class="say" id="kSay"></p></div>
+      <button class="kpill" type="button" id="kotPill" aria-label="勤革時との連携"></button>
     </div>
-    <div class="pcol">
-      <div class="card" id="alertCard">
-        <h2>出していない申請<span class="cnt hide" id="alertCnt"></span><button class="btn sm bulkbtn hide" type="button" id="bulkReq">まとめて申請</button></h2>
-        <div id="alerts"></div>
-      </div>
-      <div class="card week" id="weekCard">
-        <h2>今週の打刻</h2>
-        <div id="week"></div>
-      </div>
+    <div class="alertbox" id="alertCard">
+      <h2>打刻もれ・未申請<span class="cnt hide" id="alertCnt"></span><button class="lnk" type="button" id="otherFix">ほかの打刻を直す</button></h2>
+      <div id="alerts"></div>
     </div>
+    <div class="deckhead hide" id="deckHead"></div>
+    <div class="deck" id="deck"></div>
+    <div class="acts" id="acts"></div>
+    <p class="hint" id="hint"></p>
+    <div class="quick" id="quick">
+      <button type="button" data-q="week"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>1週間のシフト</button>
+      <button type="button" data-q="leave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>休みを取る</button>
+      <button type="button" data-q="ot"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>残業（事前）</button>
+    </div>
+    <button class="lnk mgrall hide" type="button" id="mgrAll">残りをすべて承認</button>
   </section>
-
-  <!-- 申請 -->
-  <section class="tab" id="tab-req">
-    <div class="card newreq">
-      <div class="stories">
-        <button type="button" class="story" data-open="leave"><span class="ring"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M12 3c4 3 4 15 0 18M12 3C8 6 8 18 12 21"/><circle cx="12" cy="12" r="9"/></svg></i></span><b>休みたい</b><small>有休・半休</small></button>
-        <button type="button" class="story" data-open="ot"><span class="ring"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></i></span><b>残業</b><small>する・した</small></button>
-        <button type="button" class="story" data-open="fix"><span class="ring"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h4l10-10-4-4L5 15v4zM13 7l4 4"/></svg></i></span><b>打刻の直し</b><small>忘れた・間違えた</small></button>
-        <button type="button" class="story" data-open="early"><span class="ring"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l-2 2M5 4 2.5 6.5M19 4l2.5 2.5"/></svg></i></span><b>早く来る</b><small>早出</small></button>
-        <button type="button" class="story" data-open="shift"><span class="ring"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></i></span><b>勤務の変更</b><small>日・時間</small></button>
-      </div>
-      <p class="hint">何があったかを選ぶだけ。申請の種類はキンカくんが決めます</p>
+  <section class="side">
+    <div class="card howcard">
+      <h2>操作のしかた</h2>
+      <ul class="how">
+        <li><b>→ 右へスワイプ</b><span>出勤・退勤・申請・承認（きちんとした操作は1回で）</span></li>
+        <li><b>← 左へスワイプ</b><span>退勤前なら残業を事前申請／週のシフトは有休に／承認は却下</span></li>
+        <li><b>キーボード</b><span>パソコンでは ← → キーでも操作できます</span></li>
+        <li><b>打刻もれ・事後</b><span>1件ずつ、時刻と事情を書いて出します</span></li>
+      </ul>
     </div>
-    <div class="card">
-      <h2>これまでの申請</h2>
-      <ul class="rlist" id="myReq"></ul>
-    </div>
-  </section>
-
-  <!-- 概況 -->
-  <section class="tab" id="tab-sum">
-    <div class="card prof">
-      <div class="period"><button type="button" id="pPrev" aria-label="前の期間">‹</button><b id="pLabel"></b><button type="button" id="pNext" aria-label="次の期間">›</button></div>
-      <div class="phead"><div class="ring big"><div class="pic" id="gPic"></div></div><div class="pstats" id="pSum"></div></div>
-      <div class="pbio"><b id="gName"></b><span id="gNext"></span></div>
-      <ol class="steps" id="gSteps"></ol>
-      <p class="pline">事前の申請 <b id="gPre">0</b>（＋2）・事後の申請 <b id="gPost">0</b>（−1）＝ <b id="gPt">0</b>pt</p>
-    </div>
-    <div class="card">
-      <div class="otbox">
-        <div class="othead"><span>時間外勤務</span><b id="otVal"></b></div>
-        <div class="gauge"><i id="otA"></i><i class="c" id="otC"></i></div>
-        <div class="gscale"><span>0</span><span>15h</span><span>30h</span><span>45h（上限の目安）</span></div>
-      </div>
-      <h3 class="sh">休暇の残り</h3>
-      <div class="bal" id="bal"></div>
-      <button class="btn" type="button" id="tcBtn" style="margin-top:14px;">日別のタイムカードを見る</button>
-    </div>
-  </section>
-
-  <!-- 承認（上長） -->
-  <section class="tab" id="tab-ok">
-    <div class="card">
-      <div class="okhead"><h2>承認待ち<span class="cnt" id="okCnt"></span></h2><button class="btn primary sm" type="button" id="bulkOk">すべて承認</button></div>
-      <ul class="alist" id="pending"></ul>
+    <div class="card week" id="weekCard">
+      <h2>今週の打刻</h2>
+      <div id="week"></div>
     </div>
   </section>
 </main>
-
-<nav class="nav" id="nav" aria-label="メニュー">
-  <button type="button" class="on" data-tab="punch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="nl">打刻</span></button>
-  <button type="button" data-tab="req"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span class="nl">申請</span><i class="badge hide" id="alertBadge"></i></button>
-  <button type="button" data-tab="sum"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg><span class="nl">概況</span></button>
-  <button type="button" data-tab="ok" class="hide" id="navOk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="nl">承認</span><i class="badge hide" id="okBadge"></i></button>
-</nav>
 
 <div class="backdrop" id="backdrop"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="grip"></div><button class="close" type="button" id="closeSheet" aria-label="閉じる">×</button><div id="sheetBody"></div></div>

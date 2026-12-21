@@ -1,7 +1,7 @@
 {
   "name": "キンカくん｜勤怠をワンタップで",
   "short_name": "キンカくん",
-  "description": "申請をタップだけで。勤怠アプリ（デモ）",
+  "description": "スワイプで打刻・申請・承認。きちんとした操作は最高に楽に（デモ）",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -32,8 +32,19 @@
   ],
   "shortcuts": [
     {
-      "name": "休みたい（有休・半休）",
-      "short_name": "休みたい",
+      "name": "1週間のシフト",
+      "short_name": "1週間",
+      "url": "./?go=week",
+      "icons": [
+        {
+          "src": "../icons/kinka-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "休みを取る",
+      "short_name": "休み",
       "url": "./?go=leave",
       "icons": [
         {
@@ -43,20 +54,9 @@
       ]
     },
     {
-      "name": "残業を申請",
-      "short_name": "残業",
+      "name": "残業を事前に申請",
+      "short_name": "残業（事前）",
       "url": "./?go=ot",
-      "icons": [
-        {
-          "src": "../icons/kinka-192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "打刻を直す",
-      "short_name": "打刻の直し",
-      "url": "./?go=fix",
       "icons": [
         {
           "src": "../icons/kinka-192.png",
