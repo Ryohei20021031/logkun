@@ -693,3 +693,110 @@ body{overflow:hidden;overscroll-behavior:none;}
 }
 .app>.bars,.app>.barlabel,.app>.deck,.app>.acts{align-self:stretch;width:100%;}
 @media (min-width:900px){ .top{max-width:460px;padding-left:12px;padding-right:12px;} }
+
+/* =====================================================================
+   v3.2：キンカくんらしく（タイムカード×ハンコ）と「道のり」
+   ===================================================================== */
+body{background:#f6f3ec;}
+.top{background:#f6f3ec;}
+.app{background:transparent;}
+/* 道のり：カードの順番と終わりが最初から見える */
+.route{display:flex;align-items:flex-start;gap:0;overflow-x:auto;scrollbar-width:none;padding:2px 2px 0;margin:0 -4px;position:relative;}
+.route::-webkit-scrollbar{display:none;}
+.rt{flex:1 0 auto;min-width:48px;border:0;background:none;padding:0 2px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;position:relative;color:var(--mute);font:inherit;}
+.rt::before{content:"";position:absolute;top:7px;left:-50%;right:50%;height:2px;background:#e2dccf;z-index:0;}
+.rt:first-of-type::before{display:none;}
+.rt i{width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid #d9d2c2;z-index:1;box-sizing:border-box;}
+.rt span{font-size:11px;font-weight:700;line-height:1.15;text-align:center;white-space:nowrap;}
+.rt span small{display:block;font-size:9.5px;font-weight:600;}
+.rt.past i{background:#d9d2c2;}
+.rt.past::before,.rt.on::before{background:#c9bfab;}
+.rt.on{color:var(--ink);}
+.rt.on i{border:0;background:var(--grad);box-shadow:0 0 0 4px rgba(255,90,60,.18);}
+.rt.red{color:#d43a48;}
+.rt.red i{border-color:#ef8a93;}
+.rt.red.on i{background:#e03a4a;box-shadow:0 0 0 4px rgba(224,58,74,.2);}
+.rt.mk i{border-color:#1665b8;background:#d6e8fb;}
+.rt.mk.on i{background:#1665b8;}
+.route.wk .rt:last-of-type span{color:#e5306d;}
+.rback{flex:0 0 30px;height:30px;border-radius:50%;border:var(--hair);background:#fff;color:var(--sub);font-size:13px;margin:-6px 4px 0 2px;cursor:pointer;}
+.barlabel{display:none;}
+/* タイムカード */
+.deck{margin-top:12px;}
+.swnext{inset:8px 6px -8px;opacity:1;transform:none;background:#efe9dc !important;border-radius:18px;box-shadow:0 1px 0 #e0d8c6;overflow:hidden;}
+.swnext .chead{opacity:.55;}
+.swcard{background:#fffdf7 !important;color:var(--ink);border-radius:18px;box-shadow:0 1px 0 #e6dfcf,0 8px 22px rgba(80,60,20,.12);
+  --c1:#ffb547;--c2:#ff5a3c;--ac:#e2502f;}
+.swcard::after{content:"";position:absolute;left:0;right:0;top:44px;bottom:0;pointer-events:none;
+  background:repeating-linear-gradient(180deg,transparent 0 31px,rgba(160,140,100,.09) 31px 32px);}
+.chead{position:relative;display:flex;align-items:center;gap:8px;height:44px;padding:0 16px 0 14px;color:#fff;background:linear-gradient(90deg,var(--c1),var(--c2));font-size:14px;flex:0 0 auto;z-index:1;}
+.chead b{font-weight:800;letter-spacing:.04em;}
+.chead span{margin-left:auto;font-size:12px;font-weight:700;opacity:.9;font-variant-numeric:tabular-nums;}
+.chead .hole{width:12px;height:12px;border-radius:50%;background:#f6f3ec;box-shadow:inset 0 1px 2px rgba(0,0,0,.25);flex:0 0 auto;}
+.swnext .chead{background:linear-gradient(90deg,#d8cfbd,#cfc5b1);}
+.t-in{--c1:#ffb547;--c2:#ff5a3c;--ac:#e2502f;}
+.t-out{--c1:#3a4556;--c2:#141a22;--ac:#141a22;}
+.t-done,.t-off{--c1:#a9b4c2;--c2:#7f8da0;--ac:#5f6e82;}
+.t-lapse{--c1:#ff7a85;--c2:#e03a4a;--ac:#d12e3e;}
+.t-ot{--c1:#9b80ff;--c2:#5b3fd8;--ac:#5b3fd8;}
+.t-week{--c1:#36c9a5;--c2:#11867a;--ac:#0f7d71;}
+.t-weekch{--c1:#3ab0e8;--c2:#1665b8;--ac:#1665b8;}
+.t-leave{--c1:#7482f5;--c2:#2b3a9e;--ac:#2b3a9e;}
+.t-hol{--c1:#ffb547;--c2:#d9480f;--ac:#c2410c;}
+.t-appr{--c1:#4aa8ff;--c2:#1662d8;--ac:#1662d8;}
+.swcard .cpic{position:relative;z-index:1;padding:10px 18px 0;}
+.swcard .cpic svg{filter:none;width:min(52%,190px);}
+.swcard .bignum{color:var(--ac);font-weight:300;}
+.bignum.md{font-size:46px;}
+.swcard .cfoot{position:relative;z-index:1;background:none;padding:6px 20px 20px;}
+.swcard .ctitle{color:var(--ink);}
+.swcard .cbig{color:var(--ac);font-weight:300;}
+.swcard .csub{color:var(--sub);opacity:1;}
+.swcard .ttag{background:var(--ac);color:#fff;}
+.avbig{background:#fff;color:var(--ac);border:3px solid var(--ac);}
+.cinfo{background:#f0ebdf !important;color:var(--sub);z-index:2;}
+.edge{top:auto;bottom:auto;top:56px;transform:none;font-size:11px;font-weight:700;color:var(--mute);opacity:1;z-index:2;}
+.edge.l{left:12px;}.edge.r{right:12px;}
+/* ドラッグ中は傾けない。ハンコ（丸い印）が浮かぶ */
+.swcard .stamp{top:50%;left:50%;right:auto;width:118px;height:118px;margin:-80px 0 0 -59px;border-radius:50%;border:5px solid #d6312b;color:#d6312b;background:rgba(255,253,247,.6);
+  display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:900;letter-spacing:.06em;opacity:0;transform:rotate(-14deg) scale(1.6);transition:opacity .12s,transform .12s;z-index:3;box-shadow:inset 0 0 0 3px rgba(255,253,247,.6),inset 0 0 0 5px #d6312b;}
+.swcard .stamp span{writing-mode:horizontal-tb;}
+.swcard .stamp.l{border-color:#5f6e82;color:#5f6e82;box-shadow:inset 0 0 0 3px rgba(255,253,247,.6),inset 0 0 0 5px #5f6e82;transform:rotate(12deg) scale(1.6);}
+.swcard.tr .stamp.r,.swcard.tl .stamp.l{opacity:.92;transform:rotate(-14deg) scale(1);}
+.swcard.tl .stamp.l{transform:rotate(12deg) scale(1);}
+.swcard.press .stamp{animation:hanko .2s ease-out;}
+@keyframes hanko{0%{transform:rotate(-14deg) scale(1.5);opacity:.3;}70%{transform:rotate(-14deg) scale(.94);opacity:1;}100%{transform:rotate(-14deg) scale(1);}}
+/* ボタン：左右はラベル付きの札、まん中はキンカくん */
+.acts{gap:12px;align-items:center;margin-top:14px;}
+.act.pill{flex:1;min-width:0;height:54px;border-radius:16px;border:0;font:inherit;font-size:16px;font-weight:800;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;}
+.act.pill b{font-size:22px;font-weight:400;line-height:1;margin-top:-2px;}
+.act.pill.no{background:#fff;color:var(--ink);box-shadow:0 1px 0 #e0d8c6,0 2px 8px rgba(80,60,20,.08);}
+.act.pill.yes{background:var(--grad);color:#fff;box-shadow:0 6px 14px rgba(255,90,60,.28);}
+.act.pill.yes.ink{background:#141a22;box-shadow:0 6px 14px rgba(15,20,25,.25);}
+.act.pill.ph{visibility:hidden;}
+.act.kk{flex:0 0 auto;min-width:64px;background:none;border:0;padding:0;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;font:inherit;}
+.act.kk i{width:54px;height:54px;border-radius:50%;background:#fff;box-shadow:0 1px 0 #e0d8c6,0 2px 8px rgba(80,60,20,.1);display:flex;align-items:center;justify-content:center;padding:4px;box-sizing:border-box;}
+.act.kk i svg{width:100%;height:100%;}
+.act.kk span{font-size:11px;color:var(--sub);font-weight:700;min-height:14px;}
+.act.kk:disabled{opacity:.45;cursor:default;}
+.act.kk:active i{transform:scale(.92);}
+.trow{display:flex;align-items:center;gap:8px;}
+.trow .tin{flex:1;}
+@media (max-height:700px){
+  .chead{height:38px;}
+  .swcard::after{top:38px;}
+  .edge{top:48px;}
+  .act.pill{height:48px;}
+  .act.kk i{width:48px;height:48px;}
+  .swcard .stamp{width:100px;height:100px;margin:-60px 0 0 -50px;font-size:19px;}
+}
+@media (min-width:900px){ body{background:#f6f3ec;} }
+.swnext{z-index:0;}
+.swcard{z-index:2;}
+.act.pill{flex-direction:row;}
+.act.pill.no{flex-direction:row;}
+.route.wk .rt{min-width:36px;flex:1 1 0;}
+.route.wk .rt span{font-size:10.5px;}
+.rback{position:sticky;left:0;z-index:2;}
+.route{padding-top:4px;}
+.rback{margin-top:-4px;width:28px;height:28px;flex-basis:28px;}

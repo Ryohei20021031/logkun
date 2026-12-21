@@ -16,11 +16,11 @@
   var LIVE = !!CFG.relayUrl && readMode() !== "demo";
   // デモは日勤（昼）と夜勤（夜）の2人分。データは別々に持つ
   var PERSONAS = {
-    day: { key: "kinka-demo-v3-day", name: "デモ（日勤）", label: "日勤（昼）", short: "日勤", base: "基本（9-18）", today: "A（10-19）", alt: "在宅勤務（基本9-18）",
+    day: { key: "kinka-demo-v32-day", name: "デモ（日勤）", label: "日勤（昼）", short: "日勤", base: "基本（9-18）", today: "A（10-19）", alt: "在宅勤務（基本9-18）",
       plan: ["A（10-19）", "在宅勤務（基本9-18）", "基本（9-18）", "A（10-19）", "Q（8-17）", "基本（9-18）", "在宅勤務（基本9-18）", "R（8:30-17:30）"],
       favs: ["基本（9-18）", "A（10-19）", "在宅勤務（基本9-18）", "Q（8-17）", "R（8:30-17:30）"],
       presets: [[null, "いま"], [{ d: 0, m: 530 }, "8:50 出勤前"], [{ d: 0, m: 1110 }, "18:30 退勤前"], [{ d: 0, m: 1140 }, "19:00"], [{ d: 0, m: 1180 }, "19:40"]] },
-    night: { key: "kinka-demo-v3-night", name: "デモ（夜勤）", label: "夜勤（夜）", short: "夜勤", base: "M（22-7）", today: "M（22-7）", alt: "L（21-6）",
+    night: { key: "kinka-demo-v32-night", name: "デモ（夜勤）", label: "夜勤（夜）", short: "夜勤", base: "M（22-7）", today: "M（22-7）", alt: "L（21-6）",
       plan: ["M（22-7）", "L（21-6）", "M（22-7）", "N（23-8）", "M（22-7）", "K（20-5）"],
       favs: ["M（22-7）", "L（21-6）", "N（23-8）", "K（20-5）", "J（19-4）"],
       presets: [[null, "いま"], [{ d: 0, m: 1310 }, "21:50 出勤前"], [{ d: 1, m: 360 }, "翌6:00 退勤前"], [{ d: 1, m: 420 }, "翌7:00"], [{ d: 1, m: 460 }, "翌7:40"]] }
@@ -120,6 +120,9 @@
       var o2 = past[n - 8], d2 = st.days[o2], e2 = pat(d2.pat).e; d2.out = e2 + 40;
       R({ type: "時間外勤務申請", date: o2, made: past[n - 6], timing: "事後", sub: "予定後時間外勤務", from: e2, to: e2 + 40, msg: "クライアント対応のため", status: "承認" });
     }
+    // 申請が必要かも③：休日に打刻（休日出勤の申請なし）
+    var offs = Object.keys(st.days).filter(function (x) { return x < t && isOffDay(x); }).sort();
+    if (offs.length) { var hp = pat(PER.base); st.days[offs[offs.length - 1]] = { pat: null, in: hp.s + 2, out: hp.s + 242 }; }
     if (fut.length > 4) R({ type: "シフト申請", date: fut[3], made: t, timing: "事前", items: [{ date: fut[3], pat: "有休" }], status: "申請中" });
     var ref = past[past.length - 1] || t;
     var te = pat(PER.today).e;
@@ -147,6 +150,8 @@
   function schedLabel(d) { if (!d || !d.pat) return ""; return d.pat + (d.half ? "＋" + d.half : ""); }
   function approvedOT(ds) { return S.reqs.filter(function (r) { return r.who === EMP.name && r.date === ds && r.type === "時間外勤務申請" && r.status === "承認"; }).reduce(function (a, r) { return a + Math.max(0, r.to - r.from); }, 0); }
   function hasReq(ds, type, sub) { return S.reqs.some(function (r) { return r.who === EMP.name && r.date === ds && r.type === type && (!sub || r.sub === sub) && r.status !== "却下" && r.status !== "取り下げ"; }); }
+  function holReq(ds) { var hit = null; S.reqs.forEach(function (r) { if (r.who === EMP.name && r.type === "シフト申請" && r.status !== "却下" && r.status !== "取り下げ") (r.items || []).forEach(function (it) { if (it.date === ds && it.pat === "休日出勤") hit = it; }); }); return hit; }
+  function itemLabel(it) { return it.pat === "休日出勤" && it.s != null ? "休日出勤 " + hm(it.s) + "-" + hm(it.e) : shortPat(it.pat, it.half); }
   function pendingSchedFor(ds) { var hit = null; S.reqs.forEach(function (r) { if (r.who === EMP.name && r.type === "シフト申請" && (r.status === "申請中" || r.status === "確認中")) r.items.forEach(function (it) { if (it.date === ds) hit = it; }); }); return hit; }
   function calc(ds) {
     var d = S.days[ds] || {}, p = dp(d), r = { shotei: 0, ot: 0, brk: 0, total: 0, late: 0, early: 0, after: 0, before: 0 };
@@ -165,6 +170,7 @@
       if (ds >= sd) return;
       var d = S.days[ds], p = dp(d);
       if (d.in != null && d.out == null && !hasReq(ds, "打刻申請") && !(p && p.kind === "leave")) out.push({ kind: "fix", ds: ds, text: "退勤の打刻がありません", sub: jp(ds) + "の勤務" });
+      if (d.in != null && !d.pat && !holReq(ds)) out.push({ kind: "hol", ds: ds, text: "休日出勤の申請がありません", sub: jp(ds) + "・休日に打刻があります" });
       if (!p || p.kind !== "shift" || p.s == null) return;
       var c = calc(ds);
       if (c.after >= th && !hasReq(ds, "時間外勤務申請", "予定後時間外勤務")) out.push({ kind: "ot", sub2: "予定後時間外勤務", ds: ds, text: "予定より " + dur(c.after) + " 遅く退勤", sub: jp(ds) + "・申請がまだです" });
@@ -207,6 +213,7 @@
     var t = shiftDay();
     if (date > t) return "事前";
     if (date === t && type === "時間外勤務申請" && day(t).out == null) return "事前";
+    if (date === t && type === "シフト申請" && day(t).in == null) return "事前";
     return "事後";
   }
 
@@ -320,7 +327,7 @@
   function reqDetail(r) {
     if (r.type === "時間外勤務申請") return (r.sub === "予定前時間外勤務" ? "早出 " : "残業 ") + hm(r.from) + "〜" + hm(r.to);
     if (r.type === "打刻申請") return r.rows.map(function (x) { return x.kind + " " + hm(x.t); }).join("、");
-    if (r.type === "シフト申請") return r.items.map(function (it) { return (r.items.length > 1 ? jp(it.date) + " " : "") + shortPat(it.pat, it.half); }).join("、");
+    if (r.type === "シフト申請") return r.items.map(function (it) { return (r.items.length > 1 ? jp(it.date) + " " : "") + itemLabel(it); }).join("、");
     return "";
   }
   function dateBox(ds) { var d = toDate(ds), w = d.getDay(); return '<span class="dbox' + (w === 0 ? " sun" : w === 6 ? " sat" : "") + '"><b>' + (d.getMonth() + 1) + "/" + d.getDate() + "</b>" + WD[w] + "</span>"; }
@@ -335,7 +342,7 @@
     if (role === "mgr") { var pl = pendingList(); return pl.length ? pl.map(apprCard) : [emptyAppr()]; }
     if (mode === "week") return weekCards();
     var out = [todayCard()];
-    alertsList().forEach(function (a) { out.push(lapseCard(a)); });
+    var al = alertsList(); al.forEach(function (a, i) { var c = lapseCard(a); if (al.length > 1) c.short = "もれ" + (i + 1); out.push(c); });
     var oc = otCard(); if (oc) out.push(oc);
     out.push(weekEntryCard());
     out.push(leaveCard());
@@ -345,25 +352,35 @@
   function renderDeck() {
     LIST = cards(); if (cur >= LIST.length) cur = LIST.length - 1; if (cur < 0) cur = 0;
     var c = LIST[cur]; CARD = c;
-    $("bars").innerHTML = LIST.map(function (x, i) { return '<i class="' + (i === cur ? "on " : "") + (x.theme === "lapse" ? "red" : "") + '"></i>'; }).join("");
+    // 道のり：どこまで進めば終わりかを、最初から見せる
+    $("route").className = "route" + (mode === "week" ? " wk" : "") + (role === "mgr" ? " mg" : "");
+    $("route").innerHTML = (mode === "week" ? '<button type="button" class="rback" id="rBack" aria-label="1週間のシフトをやめる">✕</button>' : "") + LIST.map(function (x, i) {
+      return '<button type="button" data-go="' + i + '" class="rt' + (i === cur ? " on" : i < cur ? " past" : "") + (x.theme === "lapse" ? " red" : "") + (x.mark ? " mk" : "") + '"><i></i><span>' + (x.short || "") + "</span></button>";
+    }).join("");
     $("barLabel").textContent = (c.label || "") + (LIST.length > 1 ? "　" + (cur + 1) + " / " + LIST.length : "") + (LIVE && c.key === "today" ? "　" + syncLabel().replace(/^・/, "") : "");
+    var nx = LIST[cur + 1], pv = LIST[cur - 1];
     $("deck").innerHTML =
-      (LIST[cur + 1] ? '<div class="swnext t-' + LIST[cur + 1].theme + '"></div>' : "") +
-      '<div class="swcard t-' + c.theme + '" id="swcard" tabindex="0" role="group" aria-label="' + esc((c.label || "") + " " + (c.title || "")) + '">' +
+      (nx ? '<div class="swnext t-' + nx.theme + '"><div class="chead"><b>' + esc(nx.label || "") + "</b></div></div>" : "") +
+      '<div class="swcard t-' + c.theme + '" id="swcard" tabindex="0" role="group" aria-label="' + esc((c.label || "") + " " + (c.title || "").replace(/<[^>]+>/g, "")) + '">' +
+      '<div class="chead"><i class="hole"></i><b>' + esc(c.label || "") + "</b>" + (LIST.length > 1 ? "<span>" + (cur + 1) + " / " + LIST.length + "</span>" : "") + "</div>" +
       '<div class="cpic">' + (c.pic || "") + "</div>" +
       '<div class="cfoot"><p class="ctitle">' + (c.title || "") + "</p>" + (c.big ? '<p class="cbig">' + c.big + "</p>" : "") + (c.sub ? '<p class="csub">' + c.sub + "</p>" : "") + "</div>" +
       (c.info ? '<span class="cinfo" aria-hidden="true">i</span>' : "") +
-      (c.right ? '<i class="stamp r">' + (c.right.stamp || c.right.label) + "</i>" : "") + (c.left ? '<i class="stamp l">' + (c.left.stamp || c.left.label) + "</i>" : "") +
-      (LIST.length > 1 ? '<span class="edge l" aria-hidden="true">' + (cur > 0 ? "‹" : "") + '</span><span class="edge r" aria-hidden="true">' + (cur < LIST.length - 1 ? "›" : "") + "</span>" : "") + "</div>";
-    var mid = c.center || (c.info ? { label: "くわしく", icon: "i", fn: function () { openInfo(c); } } : null);
+      (c.right ? '<i class="stamp r"><span>' + (c.right.stamp || c.right.label) + "</span></i>" : "") + (c.left ? '<i class="stamp l"><span>' + (c.left.stamp || c.left.label) + "</span></i>" : "") +
+      '<span class="edge l" aria-hidden="true">' + (pv ? "‹ " + plain(pv.short) : "") + '</span><span class="edge r" aria-hidden="true">' + (nx ? plain(nx.short) + " ›" : LIST.length > 1 ? "おわり" : "") + "</span></div>";
+    var mid = c.center || (c.info ? { label: "くわしく", fn: function () { openInfo(c); } } : null);
     $("acts").innerHTML =
-      btn("actL", "no", c.left) + btn("actC", "mid", mid) + btn("actR", "yes" + (c.right && c.right.tone ? " " + c.right.tone : ""), c.right);
-    function btn(id, cls, a) { return a ? '<button type="button" class="act ' + cls + '" id="' + id + '"><i>' + (a.icon || "") + "</i><span>" + a.label + "</span></button>" : '<span class="act ph ' + cls + '"></span>'; }
+      btnL(c.left) + '<button type="button" class="act mid kk" id="actC"' + (mid ? "" : " disabled") + '><i>' + kinkaSVG(c.theme === "lapse" ? "worry" : "happy", curStage()) + "</i><span>" + (mid ? mid.label : "") + "</span></button>" + btnR(c.right);
+    function btnL(a) { return a ? '<button type="button" class="act pill no" id="actL"><b>‹</b>' + a.label + "</button>" : '<span class="act pill ph"></span>'; }
+    function btnR(a) { return a ? '<button type="button" class="act pill yes' + (a.tone ? " " + a.tone : "") + '" id="actR">' + a.label + "<b>›</b></button>" : '<span class="act pill ph"></span>'; }
     if ($("actL")) $("actL").onclick = function () { fly(-1); };
     if ($("actR")) $("actR").onclick = function () { fly(1); };
-    if ($("actC")) $("actC").onclick = function () { mid.fn(); };
+    $("actC").onclick = function () { if (mid) mid.fn(); };
+    $("route").onclick = function (e) { if (e.target.closest("#rBack")) return endWeek(); var b = e.target.closest("[data-go]"); if (!b) return; var n = +b.getAttribute("data-go"); if (n !== cur) { var d = n > cur ? 1 : -1; cur = n; renderDeck(); $("swcard").classList.add(d > 0 ? "in-r" : "in-l"); } };
+    var on = $("route").querySelector(".rt.on"); if (on && on.scrollIntoView) { var r = $("route"); r.scrollLeft = Math.max(0, on.offsetLeft - r.clientWidth / 2 + on.offsetWidth / 2); }
     bindCard($("swcard"), mid);
   }
+  function plain(h) { return String(h || "").replace(/<small>/g, "（").replace(/<\/small>/g, "）").replace(/<[^>]+>/g, ""); }
   function go(d) {
     var n = cur + d; if (n < 0 || n >= LIST.length) { var el = $("swcard"); el.classList.remove("nudge-l", "nudge-r"); void el.offsetWidth; el.classList.add(d < 0 ? "nudge-l" : "nudge-r"); return; }
     cur = n; renderDeck(); var el2 = $("swcard"); el2.classList.add(d > 0 ? "in-r" : "in-l");
@@ -377,7 +394,7 @@
       if (!lock) { if (Math.abs(x) < 8 && Math.abs(y) < 8) return; lock = Math.abs(x) > Math.abs(y) ? "x" : "y"; try { el.setPointerCapture(e.pointerId); } catch (er) {} }
       if (lock === "y") { dy = y; if (y < 0) el.style.transform = "translateY(" + (y / 4) + "px)"; return; }
       if ((x > 0 && !CARD.right) || (x < 0 && !CARD.left)) x = x / 5;
-      dx = x; el.style.transform = "translateX(" + dx + "px) rotate(" + (dx / 22) + "deg)";
+      dx = x; el.style.transform = "translateX(" + dx + "px)";
       el.classList.toggle("tr", dx > 50 && !!CARD.right); el.classList.toggle("tl", dx < -50 && !!CARD.left);
     });
     function end(e) {
@@ -402,15 +419,17 @@
     var c = CARD, a = dir > 0 ? c.right : c.left, el = $("swcard"); if (!a || flying) return;
     if (a.check && !a.check()) { el.style.transition = "transform .25s"; el.style.transform = ""; el.classList.remove("tr", "tl"); return; }
     flying = true;
-    el.classList.add(dir > 0 ? "tr" : "tl");
-    el.style.transition = "transform .3s ease-in, opacity .3s";
-    el.style.transform = "translateX(" + dir * (innerWidth + 200) + "px) rotate(" + dir * 24 + "deg)"; el.style.opacity = "0";
-    setTimeout(function () { flying = false; a.fn(); }, 260);
+    // ハンコを「ポン」と押してから、カードを横へ送る
+    el.classList.remove("tr", "tl"); void el.offsetWidth; el.classList.add(dir > 0 ? "tr" : "tl", "press");
+    el.style.transition = "transform .12s"; el.style.transform = "translateX(" + dir * 12 + "px)";
+    setTimeout(function () { el.style.transition = "transform .22s ease-in, opacity .22s"; el.style.transform = "translateX(" + dir * (innerWidth + 120) + "px)"; el.style.opacity = "0"; }, 200);
+    setTimeout(function () { flying = false; a.fn(); }, 400);
   }
   document.addEventListener("keydown", function (e) {
     if ($("sheet").classList.contains("on") || $("modal").classList.contains("on") || /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || "")) return;
     if (e.key === "ArrowRight") fly(1); else if (e.key === "ArrowLeft") fly(-1);
     else if (e.key === "ArrowDown" || e.key === "PageDown") go(1); else if (e.key === "ArrowUp" || e.key === "PageUp") go(-1);
+    else if (e.key === "Escape" && mode === "week") endWeek();
     else if (e.key === " " || e.key === "Enter") { if ($("actC")) { e.preventDefault(); $("actC").click(); } }
   });
   function openInfo(c) { if (c.info) openSheet('<h3>' + esc(c.label || "") + "</h3>" + c.info()); }
@@ -418,7 +437,8 @@
   // --- 今日の打刻：右で出勤 → 右で退勤。退勤前は左で残業（事前） ---
   function todayCard() {
     var sd = shiftDay(), dd = day(sd), p = dp(dd), m = shiftMin(sd), w = p && p.kind === "shift" && p.s != null ? workWindow(p, dd.half) : null, d = now();
-    var clock = pad(d.getHours()) + ":" + pad(d.getMinutes()), plan = (w ? shortPat(dd.pat, dd.half) + "　" + hm(w.s) + "〜" + hm(w.e) : esc(schedLabel(dd) || "予定なし"));
+    var hq = !dd.pat ? holReq(sd) : null;
+    var clock = pad(d.getHours()) + ":" + pad(d.getMinutes()), plan = (w ? shortPat(dd.pat, dd.half) + "　" + hm(w.s) + "〜" + hm(w.e) : hq ? "休日出勤（申請中）" + hm(hq.s) + "〜" + hm(hq.e) : esc(schedLabel(dd) || "予定なし"));
     var info = function () {
       return '<p class="isay">' + esc(lastSay) + "</p>" + clockHTML() + '<div class="cmeta"><span>' + jp(sd) + (sd < today() ? "（前日からの勤務）" : "") + "</span><b>" + esc(schedLabel(dd) || "予定なし") + "</b></div>" + timeline(dd, m) +
         '<div class="today"><div><span>予定</span><b>' + (w ? hm(w.s) + "〜" + hm(w.e) : "—") + '</b></div><div><span>出勤</span><b>' + (dd.in != null ? hm(dd.in) : "–") + '</b></div><div><span>退勤</span><b>' + (dd.out != null ? hm(dd.out) : "–") + "</b></div></div>" +
@@ -428,16 +448,17 @@
       var ys = dstr(addDays(toDate(sd), -1)), yd = S.days[ys];
       if (yd && yd.in != null && yd.out != null && yd.out > 1440 && nowMin() + 1440 - yd.out < 180) { sd = ys; dd = yd; }
     }
-    var base = { key: "today", label: "今日の打刻", info: function () { var h = info(); setTimeout(function () { if ($("kotPill2")) $("kotPill2").onclick = openKot; }, 0); return h; } };
+    var base = { key: "today", label: "今日の打刻", short: "打刻", info: function () { var h = info(); setTimeout(function () { if ($("kotPill2")) $("kotPill2").onclick = openKot; }, 0); return h; } };
     if (!dd.pat && dd.in == null && !LIVE) {
       var nx = null; for (var i = 1; i < 14 && !nx; i++) { var ds = dstr(addDays(toDate(sd), i)); if (day(ds).pat) nx = ds; }
-      return Object.assign(base, { theme: "off", pic: kinkaFace("sleepy"), title: "今日はお休み", big: clock, sub: nx ? "次の勤務　" + jp(nx) + "　" + esc(shortPat(day(nx).pat)) : "" });
+      return Object.assign(base, { theme: "off", pic: kinkaFace("sleepy"), title: "今日はお休み", big: clock, sub: nx ? "次の勤務　" + jp(nx) + "　" + esc(shortPat(day(nx).pat)) : "",
+        right: { label: "休日出勤", stamp: "休日出勤", tone: "ink", fn: function () { renderDeck(); openHolWork(sd); } } });
     }
-    if (dd.in == null) return Object.assign(base, { theme: "in", pic: kinkaFace(), title: "出勤", big: clock, sub: plan,
+    if (dd.in == null) return Object.assign(base, { theme: "in", pic: kinkaFace("happy"), title: "出勤", big: clock, sub: plan,
       right: { label: "出勤", icon: "→", stamp: "出勤", fn: function () { doPunch("in", sd); } } });
     if (dd.out == null) {
       var hasPre = hasReq(sd, "時間外勤務申請", "予定後時間外勤務");
-      return Object.assign(base, { theme: "out", pic: kinkaFace(), title: "退勤", big: clock, sub: plan + (dd.in != null ? "　出勤 " + hm(dd.in) : ""),
+      return Object.assign(base, { theme: "out", pic: kinkaFace("happy"), title: "退勤", big: clock, sub: plan + (dd.in != null ? "　出勤 " + hm(dd.in) : ""),
         right: { label: "退勤", icon: "→", stamp: "退勤", tone: "ink", fn: function () { doPunch("out", sd); } },
         left: w && !hasPre ? { label: "残業", icon: "＋", stamp: "残業", fn: function () { var k = indexOfKey("ot"); if (k >= 0) { cur = k; renderDeck(); } } } : null });
     }
@@ -471,12 +492,60 @@
     return true;
   }
 
+  // --- 今日の休日出勤：勤務時間をタップ → 申請して出勤（事前・理由なし） ---
+  function openHolWork(sd) {
+    var opts = favPats().map(function (id) { return pat(id); }).filter(function (x) { return x && x.kind === "shift" && x.s != null; }).slice(0, 4), k = 0;
+    function draw() {
+      openSheet('<h3>休日出勤</h3><p class="d">今日（' + jp(sd) + '）はお休みの日です。勤務時間を選ぶと、申請（事前）と出勤の打刻をまとめて行います。理由は不要です。</p>' + kotMap("シフト申請") +
+        '<div class="chips" id="hwPick">' + opts.map(function (x, i) { return '<button type="button" class="chip' + (i === k ? " on" : "") + '" data-i="' + i + '">' + hm(x.s) + "〜" + hm(x.e) + "</button>"; }).join("") + "</div>" +
+        '<button class="btn warm" type="button" id="hwGo" style="margin-top:14px;">申請して出勤</button><p class="cmsg center">メッセージ：' + MSG + "</p>");
+      $("hwPick").onclick = function (e) { var b = e.target.closest("[data-i]"); if (!b) return; k = +b.getAttribute("data-i"); draw(); };
+      $("hwGo").onclick = function () {
+        var x = opts[k], it = { date: sd, pat: "休日出勤", s: x.s, e: x.e };
+        submitReq({ id: uid(), type: "シフト申請", who: EMP.name, date: sd, items: [it], msg: MSG }, shiftText([it], MSG));
+        if (LIVE) livePunch(document.createElement("button")); else doPunch("in", sd);
+      };
+    }
+    draw();
+  }
+  // --- 休日出勤の事後申請（手間あり：時刻2つ・理由・事情・確認） ---
+  var LAPSE_HOL = ["急な対応", "締切・納品", "立会い・イベント", "その他"];
+  function openLapseHol(a) {
+    var ds = a.ds, dd = day(ds), st = { s: null, e: null, cat: "", txt: "", ok: false };
+    function draw() {
+      var h = '<h3>休日出勤（事後の申請）</h3><p class="lapsewarn"><b>事後の申請です。</b>休日に打刻があり、申請が出ていません。勤務した時間を自分で入れて、事情をくわしく書いてください。次からは前の週の「1週間のシフト」で事前に出すと、この手間はなくなります。</p>' + kotMap("シフト申請");
+      h += '<div class="lstep"><span class="no">1</span><div><b>対象の日</b><p>' + jp(ds) + '</p><p class="ref">出勤 ' + (dd.in != null ? hm(dd.in) : "なし") + "　退勤 " + (dd.out != null ? hm(dd.out) : "なし") + "</p></div></div>";
+      h += '<div class="lstep"><span class="no">2</span><div><b>勤務の開始と終了<em>必須</em></b><div class="trow"><input type="time" class="tin" id="hS" step="60"' + (st.s != null ? ' value="' + hhmmColon(st.s) + '"' : "") + '><span>〜</span><input type="time" class="tin" id="hE" step="60"' + (st.e != null ? ' value="' + hhmmColon(st.e) + '"' : "") + "></div></div></div>";
+      h += '<div class="lstep"><span class="no">3</span><div><b>理由<em>必須</em></b><div class="chips sm" id="lCat">' + LAPSE_HOL.map(function (c) { return '<button type="button" class="chip' + (st.cat === c ? " on" : "") + '" data-c="' + c + '">' + c + "</button>"; }).join("") + "</div></div></div>";
+      h += '<div class="lstep"><span class="no">4</span><div><b>くわしい事情<em>必須・15文字以上</em></b><textarea class="tin" id="lTxt" rows="3" maxlength="200" placeholder="例：取引先のシステム障害の連絡があり、復旧の対応をしました">' + esc(st.txt) + '</textarea><p class="ref" id="lCnt"></p></div></div>';
+      h += '<label class="lcheck"><input type="checkbox" id="lOk"' + (st.ok ? " checked" : "") + '> 内容に間違いがないことを確認しました</label><button class="btn warm" type="button" id="lGo" disabled>事後で申請する</button>';
+      openSheet(h);
+      $("lCat").onclick = function (e) { var b = e.target.closest("[data-c]"); if (!b) return; st.cat = b.getAttribute("data-c"); Array.prototype.forEach.call(this.children, function (c) { c.classList.toggle("on", c === b); }); valid(); };
+      ["hS", "hE", "lTxt"].forEach(function (id) { $(id).oninput = valid; $(id).onchange = valid; }); $("lOk").onchange = valid;
+      $("lGo").onclick = function () {
+        valid(); if (this.disabled) return;
+        var it = { date: ds, pat: "休日出勤", s: st.s, e: st.e }, msg = st.cat + "：" + st.txt;
+        submitReq({ id: uid(), type: "シフト申請", who: EMP.name, date: ds, items: [it], msg: msg }, shiftText([it], msg));
+      };
+      valid();
+    }
+    function tv(id) { var v = $(id).value; return v ? +v.slice(0, 2) * 60 + +v.slice(3, 5) : null; }
+    function valid() {
+      st.s = tv("hS"); st.e = tv("hE"); if (st.s != null && st.e != null && st.e <= st.s) st.e += 1440;
+      st.txt = $("lTxt").value.trim(); st.ok = $("lOk").checked; var n = st.txt.length;
+      $("lCnt").textContent = n + " / 15文字" + (n >= 15 ? "　OK" : ""); $("lCnt").classList.toggle("good", n >= 15);
+      $("lGo").disabled = !(st.s != null && st.e != null && st.cat && n >= 15 && st.ok);
+    }
+    draw();
+  }
+
   // --- 打刻もれ：右で「事後の申請を書く」（手間あり）、左で次へ ---
   function lapseCard(a) {
     var fix = a.kind === "fix";
-    return { key: "lapse", label: "打刻もれ・未申請", theme: "lapse", pic: kinkaFace("worry"), title: fix ? "退勤の打刻なし" : a.sub2 === "予定前時間外勤務" ? "早出の申請なし" : "残業の申請なし",
-      big: jp(a.ds), sub: fix ? "打刻申請（事後）が必要です" : esc(a.text) + "・事後の申請が必要です",
-      right: { label: "申請を書く", icon: "✎", stamp: "申請", fn: function () { renderDeck(); openLapse(a); } },
+    var hol = a.kind === "hol";
+    return { key: "lapse", label: "打刻もれ・未申請", short: "もれ", theme: "lapse", pic: kinkaFace("worry"), title: hol ? "休日出勤の申請なし" : fix ? "退勤の打刻なし" : a.sub2 === "予定前時間外勤務" ? "早出の申請なし" : "残業の申請なし",
+      big: jp(a.ds), sub: hol ? "シフト申請（事後）が必要です" : fix ? "打刻申請（事後）が必要です" : esc(a.text) + "・事後の申請が必要です",
+      right: { label: "申請を書く", icon: "✎", stamp: "申請", fn: function () { renderDeck(); if (hol) openLapseHol(a); else openLapse(a); } },
       left: { label: "あとで", icon: "›", stamp: "あとで", fn: function () { go(1); } },
       info: function () { var dd = day(a.ds), p = dp(dd), w = p && p.s != null ? workWindow(p, dd.half) : null; return '<p class="isay">事後の申請は、時刻を自分で入れて、理由と事情を書きます。時間どおりの打刻・事前の申請なら、この手間はありません。</p><div class="today"><div><span>予定</span><b>' + (w ? hm(w.s) + "〜" + hm(w.e) : "—") + '</b></div><div><span>出勤</span><b>' + (dd.in != null ? hm(dd.in) : "–") + '</b></div><div><span>退勤</span><b>' + (dd.out != null ? hm(dd.out) : "–") + "</b></div></div>"; } };
   }
@@ -487,7 +556,7 @@
     if (dd.out != null || !p || p.kind !== "shift" || p.s == null || hasReq(sd, "時間外勤務申請", "予定後時間外勤務")) return null;
     var w = workWindow(p, dd.half), opts = [30, 60, 90, 120, 150, 180].map(function (k) { return w.e + k; });
     if (otT == null || opts.indexOf(otT) < 0) otT = opts[1];
-    return { key: "ot", label: "残業（事前）", theme: "ot", pic: '<div class="bignum">' + hm(otT) + "<small>まで</small></div>", title: "残業を申請", big: "", sub: jp(sd) + "　" + hm(w.e) + "〜" + hm(otT) + "（" + dur(otT - w.e) + "）",
+    return { key: "ot", label: "残業（事前）", short: "残業", theme: "ot", pic: '<div class="bignum">' + hm(otT) + "<small>まで</small></div>", title: "残業を申請", big: "", sub: jp(sd) + "　" + hm(w.e) + "〜" + hm(otT) + "（" + dur(otT - w.e) + "）",
       center: { label: "時間", icon: "↻", fn: function () { otT = opts[(opts.indexOf(otT) + 1) % opts.length]; renderDeck(); } },
       right: { label: "申請", icon: "✓", stamp: "申請", fn: function () {
         var r = { id: uid(), type: "時間外勤務申請", who: EMP.name, date: sd, sub: "予定後時間外勤務", from: w.e, to: otT, msg: MSG };
@@ -506,8 +575,8 @@
   }
   function weekEntryCard() {
     var s = dstr(addDays(toDate(shiftDay()), 1)), e = dstr(addDays(toDate(s), 6));
-    return { key: "week", label: "1週間のシフト", theme: "week", pic: '<div class="bignum sm">' + (toDate(s).getMonth() + 1) + "/" + toDate(s).getDate() + "<small>〜" + (toDate(e).getMonth() + 1) + "/" + toDate(e).getDate() + "</small></div>",
-      title: "1週間のシフト", big: "", sub: "1日ずつ確かめて、まとめて申請",
+    return { key: "week", label: "1週間のシフト", short: "シフト", theme: "week", pic: '<div class="bignum sm">' + (toDate(s).getMonth() + 1) + "/" + toDate(s).getDate() + "<small>〜" + (toDate(e).getMonth() + 1) + "/" + toDate(e).getDate() + "</small></div>",
+      title: "1週間のシフト", big: "", sub: "7日＋まとめて申請（全8枚）　休日出勤もここで",
       right: { label: "はじめる", icon: "→", stamp: "はじめる", fn: function () { startWeek(); } },
       left: { label: "あとで", icon: "›", stamp: "あとで", fn: function () { go(1); } } };
   }
@@ -516,23 +585,32 @@
     for (var i = 0; i < 7; i++) list.push(dstr(addDays(d, i)));
     wk = { list: list, ch: {} }; mode = "week"; cur = 0; renderAll();
   }
+  function okey(o) { return (o.pat || "") + "|" + (o.half || "") + "|" + (o.s == null ? "" : o.s); }
   function weekOptions(ds) {
-    var dd = day(ds), cur0 = dd.pat, o = [{ pat: cur0, half: dd.half || "" }];
+    var dd = day(ds), cur0 = dd.pat, o = [{ pat: cur0 || null, half: dd.half || "" }];
+    if (!cur0) {
+      // 休日 → 休日出勤（よく使う勤務時間で）
+      favPats().slice(0, 4).forEach(function (id) { var x = pat(id); if (x && x.kind === "shift" && x.s != null) o.push({ pat: "休日出勤", half: "", s: x.s, e: x.e, base: id }); });
+      return o;
+    }
     favPats().forEach(function (id) { if (id !== cur0) o.push({ pat: id, half: "" }); });
-    if (cur0 && pat(cur0) && pat(cur0).kind === "shift") { o.push({ pat: cur0, half: "午前半休" }); o.push({ pat: cur0, half: "午後半休" }); }
+    if (pat(cur0) && pat(cur0).kind === "shift") { o.push({ pat: cur0, half: "午前半休" }); o.push({ pat: cur0, half: "午後半休" }); }
     o.push({ pat: "有休", half: "" });
     return o;
   }
   function weekCards() {
     var out = wk.list.map(function (ds) {
-      var dd = day(ds), ch = wk.ch[ds], show = ch ? ch : { pat: dd.pat, half: dd.half || "" }, x = pat(show.pat), w = x && x.kind === "shift" ? workWindow(x, show.half) : null;
-      var off = !dd.pat;
-      return { key: "wd", label: "1週間のシフト", theme: off ? "off" : ch ? (show.pat === "有休" || show.half ? "leave" : "weekch") : "week",
-        pic: '<div class="bignum">' + esc(off && !ch ? "休日" : shortPat(show.pat, show.half)) + "</div>", title: jp(ds), big: "",
-        sub: off && !ch ? "お休みの日" : (ch ? "変更：" + esc(shortPat(dd.pat, dd.half) || "休日") + " → " + esc(shortPat(show.pat, show.half)) : "いまの予定のまま") + (w ? "　" + hm(w.s) + "〜" + hm(w.e) : ""),
-        center: off ? null : { label: "変える", icon: "↻", fn: function () { var o = weekOptions(ds), k = 0; o.forEach(function (y, i) { if (y.pat === show.pat && y.half === show.half) k = i; }); var nx = o[(k + 1) % o.length]; if (nx.pat === dd.pat && nx.half === (dd.half || "")) delete wk.ch[ds]; else wk.ch[ds] = nx; renderDeck(); } },
-        right: { label: ch ? "決定" : "このまま", icon: "✓", stamp: ch ? "決定" : "OK", fn: function () { cur++; renderDeck(); } },
-        left: off || (ch && show.pat === "有休") ? null : { label: "有休", icon: "☾", stamp: "有休", fn: function () { wk.ch[ds] = { pat: "有休", half: "" }; cur++; renderDeck(); } } };
+      var dd = day(ds), ch = wk.ch[ds], show = ch ? ch : { pat: dd.pat || null, half: dd.half || "" }, x = pat(show.pat), hol = show.pat === "休日出勤";
+      var w = hol ? { s: show.s, e: show.e } : x && x.kind === "shift" ? workWindow(x, show.half) : null;
+      var off = !dd.pat, d0 = toDate(ds);
+      var name = !show.pat ? "休日" : hol ? "休日出勤" : shortPat(show.pat, show.half);
+      return { key: "wd", label: "1週間のシフト", short: (d0.getMonth() + 1) + "/" + d0.getDate() + "<small>" + WD[d0.getDay()] + "</small>", mark: !!ch,
+        theme: ch ? (hol ? "hol" : show.pat === "有休" || show.half ? "leave" : "weekch") : off ? "off" : "week",
+        pic: '<div class="bignum' + (name.length > 6 ? " md" : "") + '">' + esc(name) + "</div>", title: jp(ds), big: "",
+        sub: (ch ? "変更：" + esc(off ? "休日" : shortPat(dd.pat, dd.half)) + " → " + esc(name) : off ? "お休みの日（まん中で休日出勤）" : "いまの予定のまま") + (w ? "　" + hm(w.s) + "〜" + hm(w.e) : ""),
+        center: { label: off ? "休日出勤" : "変える", fn: function () { var o = weekOptions(ds), k = 0; o.forEach(function (y, i) { if (okey(y) === okey(show)) k = i; }); var nx = o[(k + 1) % o.length]; if (okey(nx) === okey({ pat: dd.pat || null, half: dd.half || "" })) delete wk.ch[ds]; else wk.ch[ds] = nx; renderDeck(); } },
+        right: { label: ch ? "決定" : "このまま", stamp: ch ? "決定" : "OK", fn: function () { cur++; renderDeck(); } },
+        left: off || (ch && show.pat === "有休") ? null : { label: "有休", stamp: "有休", fn: function () { wk.ch[ds] = { pat: "有休", half: "" }; cur++; renderDeck(); } } };
     });
     out.push(weekSummaryCard());
     return out;
@@ -541,13 +619,13 @@
     var ds = Object.keys(wk.ch).sort(), need = 0;
     ds.forEach(function (x) { var c = wk.ch[x]; if (c.pat === "有休") need += 1; else if (c.half) need += 0.5; });
     var short = (S.bal || {})["有休"] != null && need > S.bal["有休"];
-    var list = ds.map(function (x) { return jp(x).replace(/（.*/, "") + " " + shortPat(wk.ch[x].pat, wk.ch[x].half); }).join("・");
-    var c = { key: "wsum", label: "1週間のシフト", theme: ds.length ? "week" : "done", pic: ds.length ? '<div class="bignum">' + ds.length + "<small>日を変更</small></div>" : kinkaFace("happy"),
+    var list = ds.map(function (x) { return jp(x).replace(/（.*/, "") + " " + itemLabel(wk.ch[x]).replace(/^休日出勤 /, "休日出勤"); }).join("・");
+    var c = { key: "wsum", label: "1週間のシフト", short: "申請", theme: ds.length ? "week" : "done", pic: ds.length ? '<div class="bignum">' + ds.length + "<small>日を変更</small></div>" : kinkaFace("happy"),
       title: ds.length ? "まとめて申請" : "変更なし", big: "", sub: ds.length ? esc(list) + (short ? "　※有休が足りません" : "") : "この1週間は予定どおり。申請はいりません",
-      info: ds.length ? function () { return '<ul class="wsum">' + ds.map(function (x) { var y = wk.ch[x]; return "<li><b>" + jp(x) + "</b><span>" + esc(shortPat(day(x).pat, day(x).half) || "休日") + " → <em>" + esc(shortPat(y.pat, y.half)) + "</em></span></li>"; }).join("") + '</ul><p class="cmsg">メッセージ：' + MSG + "（理由は不要）</p>"; } : null,
+      info: ds.length ? function () { return '<ul class="wsum">' + ds.map(function (x) { var y = wk.ch[x]; return "<li><b>" + jp(x) + "</b><span>" + esc(shortPat(day(x).pat, day(x).half) || "休日") + " → <em>" + esc(itemLabel(y)) + "</em></span></li>"; }).join("") + '</ul><p class="cmsg">メッセージ：' + MSG + "（理由は不要）</p>"; } : null,
       left: { label: ds.length ? "やり直す" : "おわる", icon: ds.length ? "↺" : "✕", stamp: ds.length ? "やり直す" : "おわる", fn: function () { if (ds.length) { cur = 0; renderDeck(); } else endWeek(); } } };
     c.right = ds.length ? { label: "申請", icon: "✓", stamp: "申請", check: function () { if (short) toast("有休の残りが足りません"); return !short; }, fn: function () {
-      var items = ds.map(function (x) { var y = wk.ch[x]; return y.half ? { date: x, pat: y.pat, half: y.half, halfType: "有休" } : { date: x, pat: y.pat }; });
+      var items = ds.map(function (x) { var y = wk.ch[x]; return y.half ? { date: x, pat: y.pat, half: y.half, halfType: "有休" } : y.pat === "休日出勤" ? { date: x, pat: "休日出勤", s: y.s, e: y.e } : { date: x, pat: y.pat }; });
       var r = { id: uid(), type: "シフト申請", who: EMP.name, date: ds[0], items: items, msg: MSG };
       endWeek(true); submitReq(r, shiftText(items, MSG));
     } } : { label: "次の週", icon: "→", stamp: "次の週", fn: function () { startWeek(dstr(addDays(toDate(wk.list[6]), 1))); } };
@@ -557,19 +635,19 @@
   function shiftText(items, msg) {
     return items.map(function (it) {
       var x = pat(it.pat);
-      return "【スケジュール申請】" + it.date.replace(/-/g, "/") + "\nパターン：" + it.pat + (x && x.kind === "shift" ? "（" + hhmm(x.s) + "-" + hhmm(x.e) + "）" : "") + (it.half ? "\n半休種別：" + it.half + "（有休）" : "");
+      return "【スケジュール申請】" + it.date.replace(/-/g, "/") + "\nパターン：" + it.pat + (x && x.kind === "shift" ? "（" + hhmm(x.s) + "-" + hhmm(x.e) + "）" : it.s != null ? "（" + hhmm(it.s) + "-" + hhmm(it.e) + "）" : "") + (it.half ? "\n半休種別：" + it.half + "（有休）" : "");
     }).join("\n") + "\n申請メッセージ：" + msg;
   }
 
   // --- 休み：まん中タップで 有休→午前休→午後休、ボタンで日付、右で申請（理由は不要） ---
   function leaveCard() {
     var days = []; for (var i = 1; days.length < 40 && i < 80; i++) { var ds = dstr(addDays(toDate(shiftDay()), i)); var d = day(ds); if (d.pat && dp(d) && dp(d).kind === "shift" && !pendingSchedFor(ds)) days.push(ds); }
-    if (!days.length) return { key: "leave", label: "休み", theme: "leave", pic: '<div class="bignum sm">有休</div>', title: "休みを申請", big: "", sub: "カレンダーから日を選ぶ　有休の残り " + (S.bal && (S.bal || {})["有休"] != null ? S.bal["有休"] + "日" : "—"),
+    if (!days.length) return { key: "leave", label: "休み", short: "休み", theme: "leave", pic: '<div class="bignum sm">有休</div>', title: "休みを申請", big: "", sub: "カレンダーから日を選ぶ　有休の残り " + (S.bal && (S.bal || {})["有休"] != null ? S.bal["有休"] + "日" : "—"),
       right: { label: "日を選ぶ", icon: "▦", stamp: "日付", fn: function () { renderDeck(); openLeave(); } } };
     if (!lv || days.indexOf(lv.date) < 0) lv = { date: days[0], kind: "有休" };
     var dd = day(lv.date), x = dp(dd), w = lv.kind === "有休" ? null : workWindow(x, lv.kind);
     var name = lv.kind === "有休" ? "有休（1日）" : lv.kind === "午前半休" ? "午前休" : "午後休";
-    return { key: "leave", label: "休み", theme: "leave", pic: '<div class="bignum sm">' + (toDate(lv.date).getMonth() + 1) + "/" + toDate(lv.date).getDate() + "<small>（" + WD[toDate(lv.date).getDay()] + "）</small></div>",
+    return { key: "leave", label: "休み", short: "休み", theme: "leave", pic: '<div class="bignum sm">' + (toDate(lv.date).getMonth() + 1) + "/" + toDate(lv.date).getDate() + "<small>（" + WD[toDate(lv.date).getDay()] + "）</small></div>",
       title: name, big: "", sub: (w ? "勤務 " + hm(w.s) + "〜" + hm(w.e) + "　" : "") + "有休の残り " + ((S.bal || {})["有休"] != null ? S.bal["有休"] + "日" : "—"),
       center: { label: "日・種類", icon: "↻", fn: function () { var ks = ["有休", "午前半休", "午後半休"], k = ks.indexOf(lv.kind); if (k < ks.length - 1) lv.kind = ks[k + 1]; else { lv.kind = "有休"; lv.date = days[(days.indexOf(lv.date) + 1) % days.length]; } renderDeck(); } },
       right: { label: "申請", icon: "✓", stamp: "申請", check: function () { var need = lv.kind === "有休" ? 1 : 0.5; if ((S.bal || {})["有休"] != null && need > S.bal["有休"]) { toast("有休の残りが足りません"); return false; } return true; }, fn: function () {
@@ -582,10 +660,10 @@
 
   // --- 上長：右で承認、左で却下 ---
   function pendingList() { return (LIVE ? S.appr || [] : S.reqs).filter(function (r) { return r.status === "申請中" && (S.queue || []).every(function (q) { return q.id !== r.id; }); }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }); }
-  function emptyAppr() { var w = (S.queue || []).length; return { key: "appr", label: "承認", theme: "done", pic: kinkaFace("happy"), title: "承認待ちはありません", big: "", sub: w ? w + "件は勤革時の混雑時間帯が明けたら送ります" : "" }; }
+  function emptyAppr() { var w = (S.queue || []).length; return { key: "appr", label: "承認", short: "なし", theme: "done", pic: kinkaFace("happy"), title: "承認待ちはありません", big: "", sub: w ? w + "件は勤革時の混雑時間帯が明けたら送ります" : "" }; }
   function apprCard(r) {
     var nm = String(r.who || "");
-    return { key: "appr", label: "承認", theme: r.timing === "事後" ? "lapse" : "appr", pic: '<div class="avbig">' + esc(nm.replace(/^メンバー/, "").replace(/^デモ（/, "").slice(0, 1)) + "</div>",
+    return { key: "appr", label: "承認", short: esc(nm.replace(/^メンバー/, "").replace(/^デモ（(.).*/, "$1").slice(0, 2)), theme: r.timing === "事後" ? "lapse" : "appr", pic: '<div class="avbig">' + esc(nm.replace(/^メンバー/, "").replace(/^デモ（/, "").slice(0, 1)) + "</div>",
       title: esc(nm) + '<span class="ttag">' + esc(r.timing || "") + "</span>", big: jp(r.date), sub: esc(r.type.replace("申請", "")) + "　" + esc(reqDetail(r)),
       right: { label: "承認", icon: "✓", stamp: "承認", fn: function () { decideOne(r.id, true); } },
       left: { label: "却下", icon: "✕", stamp: "却下", fn: function () { decideOne(r.id, false); } },
@@ -818,6 +896,7 @@
     if (r.type === "シフト申請") r.items.forEach(function (it) {
       var d = day(it.date);
       if (it.half) { d.pat = it.pat || d.pat; d.half = it.half; S.bal["有休"] = Math.max(0, Math.round((S.bal["有休"] - 0.5) * 10) / 10); }
+      else if (it.pat === "休日出勤" && it.s != null) { d.pat = "休日出勤"; d.half = null; d.sched = { s: it.s, e: it.e }; }
       else { d.pat = it.pat; d.half = null; var p = pat(it.pat); if (p && p.bal && S.bal[p.bal] != null) S.bal[p.bal] = Math.max(0, Math.round((S.bal[p.bal] - 1) * 10) / 10); }
     });
   }
