@@ -621,6 +621,12 @@
     o.push({ pat: "有休", half: "" });
     return o;
   }
+  function pinBadge(o, off) {
+    var pins = favPats();
+    if (off) return o.pat === "休日出勤" ? "" : '<p class="pinb">まん中タップで休日出勤</p>';
+    var k = o.half ? -1 : pins.indexOf(o.pat);
+    return '<p class="pinb">' + (k >= 0 ? "★ いつものシフト " + (k + 1) + " / " + pins.length : o.pat === "有休" || o.half ? "休み" : "一覧から選んだシフト") + "</p>";
+  }
   function weekCards() {
     var out = wk.list.map(function (ds) {
       var dd = day(ds), ch = wk.ch[ds], show = ch ? ch : { pat: dd.pat || null, half: dd.half || "" }, x = pat(show.pat), hol = show.pat === "休日出勤";
@@ -629,9 +635,9 @@
       var name = !show.pat ? "休日" : hol ? "休日出勤" : shortPat(show.pat, show.half);
       return { key: "wd", label: "1週間のシフト", short: (d0.getMonth() + 1) + "/" + d0.getDate() + "<small>" + WD[d0.getDay()] + "</small>", mark: !!ch,
         theme: ch ? (hol ? "hol" : show.pat === "有休" || show.half ? "leave" : "weekch") : off ? "off" : "week",
-        pic: '<div class="bignum' + (name.length > 6 ? " md" : "") + '">' + esc(name) + "</div>", title: jp(ds), big: "",
+        pic: '<div class="bignum' + (name.length > 6 ? " md" : "") + '">' + esc(name) + "</div>" + pinBadge(show, off), title: jp(ds), big: "",
         sub: (ch ? "変更：" + esc(off ? "休日" : shortPat(dd.pat, dd.half)) + " → " + esc(name) : off ? "お休みの日（まん中で休日出勤）" : "いまの予定のまま") + (w ? "　" + hm(w.s) + "〜" + hm(w.e) : ""),
-        center: { label: off ? "休日出勤" : "変える", fn: function () { var o = weekOptions(ds), k = 0; o.forEach(function (y, i) { if (okey(y) === okey(show)) k = i; }); var nx = o[(k + 1) % o.length]; if (okey(nx) === okey({ pat: dd.pat || null, half: dd.half || "" })) delete wk.ch[ds]; else wk.ch[ds] = nx; renderDeck(); } },
+        center: { label: off ? "休日出勤" : "★いつもの", fn: function () { var o = weekOptions(ds), k = 0; o.forEach(function (y, i) { if (okey(y) === okey(show)) k = i; }); var nx = o[(k + 1) % o.length]; if (okey(nx) === okey({ pat: dd.pat || null, half: dd.half || "" })) delete wk.ch[ds]; else wk.ch[ds] = nx; renderDeck(); } },
         right: { label: ch ? "決定" : "このまま", stamp: ch ? "決定" : "OK", fn: function () { cur++; renderDeck(); } },
         left: { label: "全シフト", stamp: "一覧", fn: function () { renderDeck(); openPatPicker(ds, function (o) { if (okey(o) === okey({ pat: dd.pat || null, half: dd.half || "" })) delete wk.ch[ds]; else wk.ch[ds] = o; closeSheet(); renderDeck(); }); } } };
     });
@@ -706,7 +712,7 @@
   }
   // --- 全シフト一覧（☆で「いつものシフト」に固定） ---
   function openPatPicker(ds, onPick, onBack) {
-    var dd = day(ds), off = !dd.pat;
+    var edit = !ds, dd = edit ? {} : day(ds), off = !edit && !dd.pat;
     function opt(p) { return off ? { pat: "休日出勤", half: "", s: p.s, e: p.e } : { pat: p.id, half: "" }; }
     function row(p) {
       var pin = (S.pins || favPats()).indexOf(p.id) >= 0, t = p.kind === "shift" ? hm(p.s) + "〜" + hm(p.e) : p.bal && S.bal && S.bal[p.bal] != null ? "残 " + S.bal[p.bal] + "日" : "";
@@ -715,18 +721,20 @@
     function draw() {
       var sh = PATTERNS.filter(function (p) { return p.kind === "shift"; }), pins = favPats();
       var g = [["いつものシフト（★）", sh.filter(function (p) { return pins.indexOf(p.id) >= 0; })],
-        ["朝から（〜10時台）", sh.filter(function (p) { return !p.home && p.s < 720 && pins.indexOf(p.id) < 0; })],
+        ["朝から（〜11時台）", sh.filter(function (p) { return !p.home && p.s < 720 && pins.indexOf(p.id) < 0; })],
         ["昼から（12時〜19時台）", sh.filter(function (p) { return !p.home && p.s >= 720 && p.s < 1200 && pins.indexOf(p.id) < 0; })],
         ["夜勤（20時〜）", sh.filter(function (p) { return !p.home && p.s >= 1200 && pins.indexOf(p.id) < 0; })],
         ["在宅", sh.filter(function (p) { return p.home && pins.indexOf(p.id) < 0; })]];
-      if (!off) g.push(["休み", PATTERNS.filter(function (p) { return p.kind === "leave" && p.id !== "欠勤"; })], ["そのほか", PATTERNS.filter(function (p) { return p.kind === "other" && p.id !== "休日出勤" && p.id !== "継続（翌日）"; })]);
-      var h = (onBack ? '<button type="button" class="sback" id="ppBack">‹ カレンダーへ</button>' : "") + "<h3>" + jp(ds) + (off ? " の休日出勤" : " のシフト") + '</h3><p class="d">' + (off ? "お休みの日です。選んだ勤務時間で「休日出勤」として申請します。" : "全 " + sh.length + " 種類から選べます。") + "　☆を押すと「いつものシフト」に固定され、まん中タップの切り替えにも出ます。</p>";
+      if (!off && !edit) g.push(["休み", PATTERNS.filter(function (p) { return p.kind === "leave" && p.id !== "欠勤"; })], ["そのほか", PATTERNS.filter(function (p) { return p.kind === "other" && p.id !== "休日出勤" && p.id !== "継続（翌日）"; })]);
+      var h = (onBack ? '<button type="button" class="sback" id="ppBack">‹ カレンダーへ</button>' : "") + (edit ? '<h3>いつものシフト（★）</h3><p class="d">ふだん使うシフトに★を付けてください。1週間のシフトで、まん中のキンカくんをタップすると★のシフトが順に出ます（いま ' + pins.length + " 個）。</p>" :
+        "<h3>" + jp(ds) + (off ? " の休日出勤" : " のシフト") + '</h3><p class="d">' + (off ? "お休みの日です。選んだ勤務時間で「休日出勤」として申請します。" : "全 " + sh.length + " 種類から選べます。") + "　☆を押すと「いつものシフト」に固定され、まん中タップの切り替えにも出ます。</p>");
       g.forEach(function (x) { if (x[1].length) h += '<h4 class="sh">' + x[0] + '</h4><div class="plist">' + x[1].map(row).join("") + "</div>"; });
       openSheet(h);
       $("sheetBody").onclick = function (e) {
         var pn = e.target.closest("[data-pin]");
         if (pn) { var id = pn.getAttribute("data-pin"), list = (S.pins && S.pins.length ? S.pins : favPats()).slice(), k = list.indexOf(id); if (k >= 0) { if (list.length <= 1) return toast("1つは残してください"); list.splice(k, 1); } else list.push(id); S.pins = list; save(); var y = $("sheet").scrollTop; draw(); $("sheet").scrollTop = y; return; }
-        var b = e.target.closest("[data-p]"); if (b) { $("sheetBody").onclick = null; var p = pat(b.getAttribute("data-p")); onPick(opt(p)); return; }
+        var b = e.target.closest("[data-p]"); if (b && edit) { var q = $("sheetBody").querySelector('[data-pin="' + b.getAttribute("data-p") + '"]'); if (q) q.click(); return; }
+        if (b) { $("sheetBody").onclick = null; var p = pat(b.getAttribute("data-p")); onPick(opt(p)); return; }
         if (e.target.closest("#ppBack")) { $("sheetBody").onclick = null; onBack(); }
       };
     }
@@ -918,7 +926,7 @@
   }
 
   // ===== シート共通 =====
-  var APP_VER = "v3.5.0";
+  var APP_VER = "v3.5.1";
   function openSheet(html) { if (html.indexOf("<h3>メニュー</h3>") === 0) html += '<p class="note center" id="appVer">キンカくん ' + APP_VER + "</p>"; $("sheetBody").onclick = null; $("sheetBody").innerHTML = html; $("backdrop").classList.add("on"); $("sheet").classList.add("on"); $("sheet").scrollTop = 0; }
   function closeSheet() { $("backdrop").classList.remove("on"); $("sheet").classList.remove("on"); }
   $("closeSheet").addEventListener("click", closeSheet); $("backdrop").addEventListener("click", closeSheet);
@@ -1016,7 +1024,7 @@
     if (LIVE) return openLiveMenu();
     var key = function (p) { return p ? p.d + ":" + p.m : ""; }, curKey = key(clockOverride);
     openSheet('<h3>メニュー</h3>' + roleRow() +
-      '<div class="mrow"><button class="btn" type="button" id="fixBtn">打刻を直す（事後の申請）</button></div>' +
+      '<div class="mrow"><button class="btn" type="button" id="fixBtn">打刻を直す（事後の申請）</button><button class="btn" type="button" id="pinBtn" style="margin-top:8px;">いつものシフト（★）を決める</button></div>' +
       '<div class="mrow"><span class="grp">デモの人</span><div class="seg" id="perSeg">' + Object.keys(PERSONAS).map(function (k) { return '<button type="button" data-per="' + k + '" class="' + (PERSONAS[k] === PER ? "on" : "") + '">' + PERSONAS[k].label + "</button>"; }).join("") + "</div></div>" +
       '<div class="mrow"><span class="grp">デモの時計（' + PER.short + "の1日を動かす）</span><div class=\"timebar\" id=\"timebar\">" + PER.presets.map(function (p, i) { return '<button type="button" data-preset="' + i + '" class="' + (key(p[0]) === curKey ? "on" : "") + '">' + p[1] + "</button>"; }).join("") + "</div></div>" +
       '<div class="mrow"><button class="btn" type="button" id="kotBtn">勤革時（KING OF TIME）との連携</button></div>' +
@@ -1028,6 +1036,7 @@
     if ($("toLive")) $("toLive").onclick = function () { setMode("live"); };
     $("kotBtn").onclick = openKot; bindRoleRow();
     $("fixBtn").onclick = function () { openLapse({ kind: "fix", ds: null }); };
+    $("pinBtn").onclick = function () { openPatPicker(null, function () {}); };
     $("perSeg").onclick = function (e) { var b = e.target.closest("[data-per]"); if (b) switchPersona(b.getAttribute("data-per")); };
     $("timebar").onclick = function (e) { var b = e.target.closest("[data-preset]"); if (!b) return; var p = PER.presets[+b.getAttribute("data-preset")]; clockOverride = p[0]; Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); mode = "main"; cur = 0; renderAll(); toast("時刻を " + p[1] + " にしました"); };
     $("thSeg").onclick = function (e) { var b = e.target.closest("[data-th]"); if (!b) return; S.th = +b.getAttribute("data-th"); save(); Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle("on", x === b); }); renderAll(); };
@@ -1415,7 +1424,7 @@
   function openLiveMenu() {
     var at = S.at ? new Date(S.at) : null;
     openSheet('<h3>メニュー</h3>' + roleRow() +
-      '<div class="mrow"><button class="btn" type="button" id="fixBtn">打刻を直す（事後の申請）</button></div>' +
+      '<div class="mrow"><button class="btn" type="button" id="fixBtn">打刻を直す（事後の申請）</button><button class="btn" type="button" id="pinBtn" style="margin-top:8px;">いつものシフト（★）を決める</button></div>' +
       '<div class="mrow"><button class="btn" type="button" id="kotBtn">勤革時（KING OF TIME）との連携</button></div>' +
       '<div class="mrow"><span class="grp">ログイン中</span><p class="acct"><b>' + esc(EMP.name) + "</b>" + (S.me && S.me.admin ? '<span class="st a">上長</span>' : "") + '<br><span class="d">' + esc(S.email) + "</span></p></div>" +
       '<div class="mrow"><span class="grp">勤革時との同期</span><p class="d" style="margin:0 0 8px;">' + (at ? "最終 " + (at.getMonth() + 1) + "/" + at.getDate() + " " + at.getHours() + ":" + pad(at.getMinutes()) : "まだ同期していません") + (S.stale ? "（混雑時間帯のため " + S.stale + " に更新）" : "") + '</p><button class="btn" type="button" id="syncBtn">いま更新する</button></div>' +
@@ -1428,6 +1437,7 @@
     $("toDemo").onclick = function () { setMode("demo"); };
     $("kotBtn").onclick = openKot; bindRoleRow();
     $("fixBtn").onclick = function () { openLapse({ kind: "fix", ds: null }); };
+    $("pinBtn").onclick = function () { openPatPicker(null, function () {}); };
     $("logoutBtn").onclick = function () { liveLogout(); toast("ログアウトしました"); };
     bindShare();
   }

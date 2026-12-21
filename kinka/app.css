@@ -823,3 +823,5 @@ body{background:#f6f3ec;}
 .pin.on{color:#f2a900;background:#fff8e1;border-color:#f6d77a;}
 .sback{border:0;background:none;color:var(--blue);font:inherit;font-weight:700;padding:0;margin-bottom:4px;cursor:pointer;}
 .chip.all{border-style:dashed;}
+.pinb{margin:10px 0 0;text-align:center;font-size:12.5px;font-weight:700;color:#b07b00;}
+.swcard .cpic{flex-direction:column;}
