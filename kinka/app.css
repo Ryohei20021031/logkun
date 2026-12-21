@@ -807,3 +807,8 @@ body{background:#f6f3ec;}
 .cd.off:not(.past):not(.chg) b{color:var(--mute);}
 .rback.cal{font-size:14px;margin-left:0;}
 #scOpt .chip small{display:block;font-size:10px;opacity:.75;}
+.otbig{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;}
+.otbig b{font-size:44px;font-weight:300;color:#5b3fd8;text-align:center;line-height:1;font-variant-numeric:tabular-nums;}
+.otbig b small{display:block;font-size:13px;font-weight:700;color:var(--sub);margin-top:6px;}
+.otbig .stp{flex:0 0 auto;height:44px;padding:0 14px;border-radius:12px;border:var(--hair);background:#fff;font:inherit;font-weight:800;cursor:pointer;}
+.bignum small{line-height:1.3;}

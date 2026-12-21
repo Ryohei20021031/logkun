@@ -146,6 +146,7 @@
     return { s: s, e: e };
   }
   // 休憩：13〜14時が勤務の中にあればそこ、なければ始業から4時間後の1時間（夜勤など）
+  // 休憩は1時間：日勤は13:00〜14:00、夜勤など13時台にかからない勤務は出勤の4時間後から1時間。半休の日は休憩なし
   function brkWin(p) { return p.s <= 780 && p.e >= 840 ? [780, 840] : [p.s + 240, p.s + 300]; }
   function schedLabel(d) { if (!d || !d.pat) return ""; return d.pat + (d.half ? "＋" + d.half : ""); }
   function approvedOT(ds) { return S.reqs.filter(function (r) { return r.who === EMP.name && r.date === ds && r.type === "時間外勤務申請" && r.status === "承認"; }).reduce(function (a, r) { return a + Math.max(0, r.to - r.from); }, 0); }
@@ -441,7 +442,7 @@
     var hq = !dd.pat ? holReq(sd) : null;
     var clock = pad(d.getHours()) + ":" + pad(d.getMinutes()), plan = (w ? shortPat(dd.pat, dd.half) + "　" + hm(w.s) + "〜" + hm(w.e) : hq ? "休日出勤（申請中）" + hm(hq.s) + "〜" + hm(hq.e) : esc(schedLabel(dd) || "予定なし"));
     var info = function () {
-      return '<p class="isay">' + esc(lastSay) + "</p>" + clockHTML() + '<div class="cmeta"><span>' + jp(sd) + (sd < today() ? "（前日からの勤務）" : "") + "</span><b>" + esc(schedLabel(dd) || "予定なし") + "</b></div>" + timeline(dd, m) +
+      return '<p class="isay">' + esc(lastSay) + "</p>" + clockHTML() + '<div class="cmeta"><span>' + jp(sd) + (sd < today() ? "（前日からの勤務）" : "") + "</span><b>" + esc(schedLabel(dd) || "予定なし") + "</b></div>" + timeline(dd, m) + (w && p && !dd.half ? '<p class="cnote">休憩 ' + hm(brkWin(p)[0]) + "〜" + hm(brkWin(p)[1]) + "（1時間）</p>" : "") +
         '<div class="today"><div><span>予定</span><b>' + (w ? hm(w.s) + "〜" + hm(w.e) : "—") + '</b></div><div><span>出勤</span><b>' + (dd.in != null ? hm(dd.in) : "–") + '</b></div><div><span>退勤</span><b>' + (dd.out != null ? hm(dd.out) : "–") + "</b></div></div>" +
         '<h4 class="sh">今週の打刻</h4>' + weekTable() + '<button class="kpill" type="button" id="kotPill2" style="margin-top:12px;">' + kotPill() + "</button>";
     };
@@ -552,19 +553,37 @@
   }
 
   // --- 残業（事前）：まん中タップで時刻を切り替え、右で申請（理由は不要） ---
+  // 残業は何時間でも：まん中タップで30分ずつ延ばす、左で終わりの時刻を直接入れる
+  var OT_MAX = 12 * 60;
   function otCard() {
     var sd = shiftDay(), dd = day(sd), p = dp(dd);
     if (dd.out != null || !p || p.kind !== "shift" || p.s == null || hasReq(sd, "時間外勤務申請", "予定後時間外勤務")) return null;
-    var w = workWindow(p, dd.half), opts = [30, 60, 90, 120, 150, 180].map(function (k) { return w.e + k; });
-    if (otT == null || opts.indexOf(otT) < 0) otT = opts[1];
-    return { key: "ot", label: "残業（事前）", short: "残業", theme: "ot", pic: '<div class="bignum">' + hm(otT) + "<small>まで</small></div>", title: "残業を申請", big: "", sub: jp(sd) + "　" + hm(w.e) + "〜" + hm(otT) + "（" + dur(otT - w.e) + "）",
-      center: { label: "時間", icon: "↻", fn: function () { otT = opts[(opts.indexOf(otT) + 1) % opts.length]; renderDeck(); } },
-      right: { label: "申請", icon: "✓", stamp: "申請", fn: function () {
+    var w = workWindow(p, dd.half);
+    if (otT == null || otT <= w.e || otT > w.e + OT_MAX) otT = w.e + 60;
+    return { key: "ot", label: "残業（事前）", short: "残業", theme: "ot", pic: '<div class="bignum">' + hm(otT) + "<small>まで（" + dur(otT - w.e) + "）</small></div>", title: "残業を申請", big: "", sub: jp(sd) + "　" + hm(w.e) + "〜" + hm(otT),
+      center: { label: "＋30分", fn: function () { otT = otT + 30 > w.e + OT_MAX ? w.e + 30 : otT + 30; renderDeck(); } },
+      right: { label: "申請", stamp: "申請", fn: function () {
         var r = { id: uid(), type: "時間外勤務申請", who: EMP.name, date: sd, sub: "予定後時間外勤務", from: w.e, to: otT, msg: MSG };
         cur = 0; submitReq(r, otText(sd, "予定後時間外勤務", w.e, otT, MSG)); otT = null;
       } },
-      left: { label: "あとで", icon: "›", stamp: "あとで", fn: function () { go(1); } },
-      info: function () { return '<p class="isay">まん中をタップするたびに30分ずつ延びます。理由は不要です（メッセージ：' + MSG + "）。退勤のあとに出すと「事後」になり、時刻と事情を書く必要があります。</p>"; } };
+      left: { label: "時刻を入れる", stamp: "時刻", fn: function () { renderDeck(); openOtTime(w); } },
+      info: function () { return '<p class="isay">まん中をタップするたびに30分ずつ延びます（最大12時間）。左の「時刻を入れる」で終わりの時刻を直接えらべます。理由は不要です（メッセージ：' + MSG + "）。退勤のあとに出すと「事後」になり、時刻と事情を書く必要があります。</p>"; } };
+  }
+  function openOtTime(w) {
+    var v = otT;
+    function draw() {
+      openSheet('<h3>残業の終わり</h3><p class="d">予定の終わり ' + hm(w.e) + ' から、何時までにしますか。</p>' +
+        '<div class="otbig"><button type="button" class="stp" id="otM">−30分</button><b>' + hm(v) + "<small>" + dur(v - w.e) + "</small></b>" + '<button type="button" class="stp" id="otP">＋30分</button></div>' +
+        '<div class="chips center" id="otQ" style="margin-top:12px;">' + [1, 2, 3, 4, 5, 6, 8].map(function (h) { return '<button type="button" class="chip' + (v - w.e === h * 60 ? " on" : "") + '" data-h="' + h + '">＋' + h + "時間</button>"; }).join("") + "</div>" +
+        '<div class="mrow" style="margin-top:12px;"><span class="grp">時刻を直接入れる</span><input type="time" class="tin" id="otIn" step="300" value="' + hhmmColon(v) + '"></div>' +
+        '<button class="btn primary" type="button" id="otOk" style="margin-top:12px;">' + hm(v) + " までで決める</button>");
+      $("otM").onclick = function () { if (v - 30 > w.e) { v -= 30; draw(); } };
+      $("otP").onclick = function () { if (v + 30 <= w.e + OT_MAX) { v += 30; draw(); } };
+      $("otQ").onclick = function (e) { var b = e.target.closest("[data-h]"); if (!b) return; v = w.e + 60 * +b.getAttribute("data-h"); draw(); };
+      $("otIn").onchange = function () { var x = this.value; if (!x) return; var m = +x.slice(0, 2) * 60 + +x.slice(3, 5); while (m <= w.e) m += 1440; if (m > w.e + OT_MAX) { toast("12時間までにしてください"); return; } v = m; draw(); };
+      $("otOk").onclick = function () { otT = v; closeSheet(); renderDeck(); };
+    }
+    draw();
   }
 
   // --- 1週間のシフト：右で始める → 1日ずつ（右：このまま／左：有休／まん中：変える）→ まとめて申請 ---
