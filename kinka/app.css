@@ -800,3 +800,10 @@ body{background:#f6f3ec;}
 .rback{position:sticky;left:0;z-index:2;}
 .route{padding-top:4px;}
 .rback{margin-top:-4px;width:28px;height:28px;flex-basis:28px;}
+.cd.chg{background:#e3effc;}
+.cd.chg span{color:#1665b8;font-weight:800;}
+.cd.chg.sel{background:#1665b8;}
+.cd.chg.sel span{color:#fff;}
+.cd.off:not(.past):not(.chg) b{color:var(--mute);}
+.rback.cal{font-size:14px;margin-left:0;}
+#scOpt .chip small{display:block;font-size:10px;opacity:.75;}
